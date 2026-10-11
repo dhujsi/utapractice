@@ -385,6 +385,28 @@
             </label>
             <button type="button" id="neteaseDownload" class="button-primary wide-button" disabled>下载选中歌曲</button>
           </div>
+
+          <details class="search-fold netease-playlist-fold">
+            <summary>批量导入网易云歌单</summary>
+            <div class="netease-playlist-form">
+              <label class="field">
+                <span>歌单链接或 ID</span>
+                <input id="neteasePlaylistInput" type="text" autocomplete="off" placeholder="https://music.163.com/playlist?id=...">
+              </label>
+              <div class="button-row">
+                <button type="button" id="neteasePlaylistPreview">预览歌单</button>
+                <button type="button" id="neteasePlaylistImport" class="button-primary" disabled>开始批量导入</button>
+              </div>
+              <p class="meta-line">沿用上方音质设置；每首自动下载音频并合并原文、翻译和罗马音歌词。AI 注音可在歌词制作中逐首生成。</p>
+              <p class="status-line" id="neteasePlaylistStatus" aria-live="polite">输入歌单链接或 ID 后预览。</p>
+              <div id="neteasePlaylistTracks" class="netease-playlist-tracks" hidden></div>
+              <div id="neteasePlaylistProgress" hidden>
+                <progress id="neteasePlaylistProgressBar" max="1" value="0" aria-label="歌单导入进度"></progress>
+                <p class="status-line" id="neteasePlaylistProgressText" aria-live="polite"></p>
+                <div id="neteasePlaylistResults" class="netease-playlist-results"></div>
+              </div>
+            </div>
+          </details>
         </section>
 
         <details class="search-fold netease-panel-fold">

@@ -30,6 +30,15 @@
     results: document.getElementById("neteaseResults"),
     resultStatus: document.getElementById("neteaseResultStatus"),
     download: document.getElementById("neteaseDownload"),
+    playlistInput: document.getElementById("neteasePlaylistInput"),
+    playlistPreview: document.getElementById("neteasePlaylistPreview"),
+    playlistImport: document.getElementById("neteasePlaylistImport"),
+    playlistStatus: document.getElementById("neteasePlaylistStatus"),
+    playlistTracks: document.getElementById("neteasePlaylistTracks"),
+    playlistProgress: document.getElementById("neteasePlaylistProgress"),
+    playlistProgressBar: document.getElementById("neteasePlaylistProgressBar"),
+    playlistProgressText: document.getElementById("neteasePlaylistProgressText"),
+    playlistResults: document.getElementById("neteasePlaylistResults"),
   };
 
   const storageKey = "utapractice.neteaseBridgeBase";
@@ -38,6 +47,9 @@
     selectedId: null,
     qrTimer: null,
     statusLoaded: false,
+    playlist: null,
+    playlistJobId: null,
+    playlistTimer: null,
   };
 
   function defaultBridgeBase() {
@@ -424,6 +436,140 @@
     }
   }
 
+  function setPlaylistStatus(message, kind = "") {
+    els.playlistStatus.textContent = message;
+    els.playlistStatus.dataset.kind = kind;
+  }
+
+  function clearPlaylistPreview() {
+    state.playlist = null;
+    els.playlistImport.disabled = true;
+    els.playlistTracks.hidden = true;
+    els.playlistTracks.replaceChildren();
+  }
+
+  async function previewPlaylist() {
+    const input = els.playlistInput.value.trim();
+    if (!input) {
+      setPlaylistStatus("请填写歌单链接或 ID", "error");
+      return;
+    }
+    clearPlaylistPreview();
+    els.playlistPreview.disabled = true;
+    try {
+      setPlaylistStatus("正在读取歌单...");
+      const playlist = await bridgeRequest(`/api/netease/playlist?input=${encodeURIComponent(input)}`);
+      if (els.playlistInput.value.trim() !== input) return;
+      state.playlist = playlist;
+      els.playlistTracks.replaceChildren();
+      playlist.songs.slice(0, 30).forEach((song, index) => {
+        const row = document.createElement("div");
+        row.textContent = `${index + 1}. ${song.name} · ${song.artist || "未知歌手"}`;
+        els.playlistTracks.appendChild(row);
+      });
+      if (playlist.total > 30) {
+        const row = document.createElement("div");
+        row.textContent = `还有 ${playlist.total - 30} 首未展开`;
+        els.playlistTracks.appendChild(row);
+      }
+      els.playlistTracks.hidden = false;
+      els.playlistImport.disabled = Boolean(state.playlistJobId);
+      setPlaylistStatus(`「${playlist.name}」共 ${playlist.total} 首${playlist.unavailable ? `，${playlist.unavailable} 首详情不可用` : ""}`, "success");
+    } catch (error) {
+      setPlaylistStatus(error.message, "error");
+    } finally {
+      els.playlistPreview.disabled = false;
+    }
+  }
+
+  function renderPlaylistJob(job) {
+    els.playlistProgress.hidden = false;
+    els.playlistProgressBar.max = Math.max(1, job.total || 1);
+    els.playlistProgressBar.value = job.completed || 0;
+    els.playlistProgressText.textContent = `${job.playlist_name}：${job.completed}/${job.total} · 新导入 ${job.imported} · 已有音频 ${job.skipped} · 失败 ${job.failed}${job.current ? ` · 正在处理 ${job.current}` : ""}`;
+    els.playlistResults.replaceChildren();
+    const results = Array.isArray(job.results) ? job.results : [];
+    const visible = results.filter((item) => item.status === "failed").concat(results.filter((item) => item.status !== "failed").slice(-10));
+    visible.forEach((item) => {
+      const row = document.createElement("div");
+      const label = item.status === "failed" ? `失败：${item.error}` :
+        item.status === "skipped" ? "已有音频，歌词已检查" :
+        item.lyrics_saved || item.lyrics_existing ? "已导入（含歌词）" : "已导入（暂无可用歌词）";
+      row.textContent = `${item.name} · ${label}`;
+      els.playlistResults.appendChild(row);
+    });
+    if (job.status === "completed") {
+      setPlaylistStatus(job.message, job.failed ? "error" : "success");
+    } else if (job.status === "interrupted") {
+      setPlaylistStatus(job.message, "error");
+    } else {
+      setPlaylistStatus(job.message);
+    }
+  }
+
+  async function pollPlaylistJob() {
+    if (state.playlistTimer) clearTimeout(state.playlistTimer);
+    state.playlistTimer = null;
+    if (!state.playlistJobId) return;
+    try {
+      const job = await bridgeRequest(`/api/netease/playlist-import/${encodeURIComponent(state.playlistJobId)}`);
+      renderPlaylistJob(job);
+      if (job.status === "queued" || job.status === "running") {
+        state.playlistTimer = setTimeout(pollPlaylistJob, 2000);
+      } else {
+        state.playlistJobId = null;
+        els.playlistImport.disabled = !state.playlist;
+        if (typeof refreshSongsAfterLibraryMutation === "function") {
+          await refreshSongsAfterLibraryMutation().catch(() => {});
+        } else if (typeof loadSongs === "function") {
+          await loadSongs().catch(() => {});
+        }
+      }
+    } catch (error) {
+      setPlaylistStatus(`进度查询失败：${error.message}；稍后重试`, "error");
+      state.playlistTimer = setTimeout(pollPlaylistJob, 5000);
+    }
+  }
+
+  async function startPlaylistImport() {
+    if (!state.playlist || state.playlistJobId) return;
+    els.playlistImport.disabled = true;
+    try {
+      setPlaylistStatus(`正在提交「${state.playlist.name}」...`);
+      const job = await bridgeRequest("/api/netease/playlist-import", {
+        method: "POST",
+        body: JSON.stringify({ input: state.playlist.id, level: els.quality.value }),
+      });
+      state.playlistJobId = job.id;
+      renderPlaylistJob(job);
+      pollPlaylistJob();
+    } catch (error) {
+      setPlaylistStatus(error.message, "error");
+      els.playlistImport.disabled = false;
+    }
+  }
+
+  async function resumePlaylistJob() {
+    try {
+      const job = await bridgeRequest("/api/netease/playlist-import/latest");
+      if (!job?.id) return;
+      renderPlaylistJob(job);
+      if (job.status === "queued" || job.status === "running") {
+        state.playlistJobId = job.id;
+        pollPlaylistJob();
+      }
+    } catch (_) {
+      // The bridge may not be running yet; preview still reports connection errors.
+    }
+  }
+
+  els.playlistInput.addEventListener("input", clearPlaylistPreview);
+  els.playlistInput.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") { event.preventDefault(); previewPlaylist(); }
+  });
+  els.playlistPreview.addEventListener("click", previewPlaylist);
+  els.playlistImport.addEventListener("click", startPlaylistImport);
+
   els.saveBridge.addEventListener("click", () => {
     setBridgeBase(els.bridgeUrl.value);
     refreshLoginStatus();
@@ -457,4 +603,5 @@
     setBridgeBase(loadBridgeBase());
   }
   setStatus("展开后检查网易云账号状态");
+  resumePlaylistJob();
 })();

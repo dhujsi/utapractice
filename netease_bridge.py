@@ -4,8 +4,10 @@ import mimetypes
 import os
 import re
 import tempfile
+import threading
 import time
 import unicodedata
+import uuid
 from http import HTTPStatus
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -26,6 +28,10 @@ HTTP_TIMEOUT = float(os.environ.get("HTTP_TIMEOUT", "20"))
 DOWNLOAD_TIMEOUT = float(os.environ.get("DOWNLOAD_TIMEOUT", "120"))
 MAX_DOWNLOAD_BYTES = int(os.environ.get("MAX_DOWNLOAD_BYTES", str(500 * 1024 * 1024)))
 AUDIO_EXTENSIONS = {".mp3", ".flac", ".m4a", ".wav"}
+PLAYLIST_JOBS_PATH = STATE_PATH.parent / "playlist_jobs.json"
+MAX_PLAYLIST_TRACKS = 2000
+ALLOWED_LEVELS = {"standard", "higher", "exhigh", "lossless", "hires"}
+playlist_jobs_lock = threading.Lock()
 
 SONG_DIR.mkdir(parents=True, exist_ok=True)
 STATE_PATH.parent.mkdir(parents=True, exist_ok=True)
@@ -158,6 +164,66 @@ def normalize_search_song(song):
     }
 
 
+def playlist_id_from_input(value):
+    value = str(value or "").strip()
+    if value.isdigit():
+        playlist_id = value
+    else:
+        parsed = urlparse(value)
+        if parsed.scheme not in {"http", "https"} or (parsed.hostname or "").lower() not in {
+            "music.163.com", "y.music.163.com", "m.music.163.com"
+        }:
+            raise ValueError("请输入网易云歌单链接或数字 ID")
+        route = parsed.fragment.lstrip("/") if parsed.fragment.startswith("/") else parsed.path.lstrip("/")
+        route_path, _, route_query = route.partition("?")
+        if route_path not in {"playlist", "m/playlist"} and not re.fullmatch(r"playlist/\d+", route_path):
+            raise ValueError("请输入网易云歌单链接或数字 ID")
+        ids = parse_qs(route_query or parsed.query).get("id", [])
+        playlist_id = ids[0] if ids else route_path.removeprefix("playlist/")
+    if not playlist_id.isdigit() or len(playlist_id) > 20:
+        raise ValueError("歌单 ID 无效")
+    return playlist_id
+
+
+def resolve_playlist(value):
+    playlist_id = playlist_id_from_input(value)
+    payload = ncm_request("/playlist/detail", {"id": playlist_id})
+    playlist = payload.get("playlist")
+    if not isinstance(playlist, dict):
+        raise RuntimeError(payload.get("message") or payload.get("msg") or "歌单不存在或无权访问")
+    track_ids = playlist.get("trackIds") or []
+    tracks = playlist.get("tracks") or []
+    if not isinstance(track_ids, list) or not isinstance(tracks, list):
+        raise RuntimeError("歌单曲目格式异常")
+    ids = [str(row.get("id")) for row in (track_ids or tracks) if isinstance(row, dict) and str(row.get("id") or "").isdigit()]
+    ids = list(dict.fromkeys(ids))
+    if not ids:
+        raise ValueError("歌单没有可导入歌曲")
+    if len(ids) > MAX_PLAYLIST_TRACKS:
+        raise ValueError(f"歌单超过 {MAX_PLAYLIST_TRACKS} 首，请拆分后导入")
+    details = {str(song.get("id")): song for song in tracks if isinstance(song, dict)}
+    missing = [song_id for song_id in ids if song_id not in details]
+    for offset in range(0, len(missing), 100):
+        try:
+            result = ncm_request("/song/detail", {"ids": ",".join(missing[offset:offset + 100])})
+        except Exception:
+            continue
+        for song in result.get("songs") or []:
+            if isinstance(song, dict):
+                details[str(song.get("id"))] = song
+    songs = []
+    unavailable = 0
+    for song_id in ids:
+        song = details.get(song_id)
+        normalized = normalize_search_song(song) if song else None
+        if not normalized or not normalized["name"]:
+            unavailable += 1
+            normalized = {"id": song_id, "name": f"歌曲 ID {song_id}", "artist": "", "album": "", "unavailable": True}
+        songs.append(normalized)
+    return {"id": playlist_id, "name": str(playlist.get("name") or "未命名歌单"), "songs": songs,
+            "total": len(songs), "unavailable": unavailable}
+
+
 def lyrics_data(song_id):
     """返回 (原文, 翻译, 罗马音) 三份歌词 LRC；拿不到的字段为空字符串。
 
@@ -280,8 +346,8 @@ def _remote_audio_size(remote_url):
         return 0
 
 
-def download_song(song_id, name, artist, level, album=""):
-    stem = safe_name(name)
+def download_song(song_id, name, artist, level, album="", storage_name=None):
+    stem = safe_name(storage_name or name)
     existing = existing_audio_for_stem(stem)
 
     url_payload = None
@@ -432,6 +498,107 @@ def download_song(song_id, name, artist, level, album=""):
         raise
 
 
+def storage_name_for_playlist_song(song):
+    """Keep an existing source ID together and never overwrite a different same-titled song."""
+    song_id = str(song["id"])
+    for path in SONG_DIR.glob("*.json"):
+        source = json_load(path, {}).get("source") or {}
+        if isinstance(source, dict) and source.get("provider") == "netease" and str(source.get("song_id")) == song_id:
+            return path.stem
+    stem = safe_name(song["name"])
+    if (SONG_DIR / f"{stem}.json").exists() or existing_audio_for_stem(stem):
+        suffix = f" ({song_id})"
+        stem = safe_name(stem[:180 - len(suffix)].rstrip() + suffix)
+    return stem
+
+
+def load_playlist_jobs():
+    jobs = json_load(PLAYLIST_JOBS_PATH, {})
+    changed = False
+    for job in jobs.values():
+        if job.get("status") in {"queued", "running"}:
+            job.update(status="interrupted", current="", message="服务重启，导入中断；可重新导入以跳过已有音频")
+            changed = True
+    if changed:
+        json_save(PLAYLIST_JOBS_PATH, jobs)
+    return jobs
+
+
+playlist_jobs = load_playlist_jobs()
+
+
+def playlist_job_snapshot(job_id):
+    with playlist_jobs_lock:
+        job = playlist_jobs.get(job_id)
+        return json.loads(json.dumps(job, ensure_ascii=False)) if job else None
+
+
+def update_playlist_job(job_id, **changes):
+    with playlist_jobs_lock:
+        playlist_jobs[job_id].update(changes, updated_at=int(time.time()))
+        json_save(PLAYLIST_JOBS_PATH, playlist_jobs)
+
+
+def run_playlist_import(job_id, songs, level):
+    update_playlist_job(job_id, status="running", message="正在导入")
+    imported = skipped = failed = 0
+    results = []
+    try:
+        for index, song in enumerate(songs, 1):
+            update_playlist_job(job_id, current=song["name"], message=f"正在导入 {index}/{len(songs)}：{song['name']}")
+            try:
+                if song.get("unavailable"):
+                    raise RuntimeError("歌曲详情不可用")
+                result = download_song(
+                    song["id"], song["name"], song["artist"], level, song["album"],
+                    storage_name=storage_name_for_playlist_song(song),
+                )
+                status = "skipped" if result["skipped"] else "imported"
+                if result["skipped"]:
+                    skipped += 1
+                else:
+                    imported += 1
+                item = {"id": song["id"], "name": song["name"], "song_name": result["song_name"],
+                        "status": status, "lyrics_saved": result["lyrics_saved"],
+                        "lyrics_existing": result["lyrics_existing"]}
+            except Exception as exc:
+                failed += 1
+                item = {"id": song["id"], "name": song["name"], "status": "failed", "error": str(exc)}
+            results.append(item)
+            update_playlist_job(job_id, completed=index, imported=imported, skipped=skipped,
+                                failed=failed, results=list(results))
+    finally:
+        update_playlist_job(job_id, status="completed", current="",
+                            message=f"完成：新导入 {imported}，跳过 {skipped}，失败 {failed}")
+
+
+class PlaylistBusyError(Exception):
+    pass
+
+
+def start_playlist_import(value, level):
+    if level not in ALLOWED_LEVELS:
+        raise ValueError("不支持的音质")
+    playlist = resolve_playlist(value)
+    job_id = uuid.uuid4().hex
+    now = int(time.time())
+    job = {"id": job_id, "playlist_id": playlist["id"], "playlist_name": playlist["name"],
+           "total": playlist["total"], "unavailable": playlist["unavailable"],
+           "completed": 0, "imported": 0, "skipped": 0, "failed": 0,
+           "current": "", "status": "queued", "message": "等待导入", "results": [],
+           "created_at": now, "updated_at": now}
+    with playlist_jobs_lock:
+        if any(item.get("status") in {"queued", "running"} for item in playlist_jobs.values()):
+            raise PlaylistBusyError("已有歌单正在导入，请等待完成")
+        playlist_jobs[job_id] = job
+        # Keep recent job history small; successful songs remain in the library.
+        for old_id in sorted(playlist_jobs, key=lambda key: playlist_jobs[key].get("created_at", 0))[:-20]:
+            playlist_jobs.pop(old_id, None)
+        json_save(PLAYLIST_JOBS_PATH, playlist_jobs)
+    threading.Thread(target=run_playlist_import, args=(job_id, playlist["songs"], level), daemon=True).start()
+    return playlist_job_snapshot(job_id)
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "UtaPracticeNeteaseBridge/1.0"
 
@@ -515,6 +682,20 @@ class Handler(BaseHTTPRequestHandler):
                     },
                 )
 
+            if parsed.path == "/api/netease/playlist":
+                return self.send_json(200, resolve_playlist(query.get("input")))
+
+            if parsed.path == "/api/netease/playlist-import/latest":
+                with playlist_jobs_lock:
+                    latest = max(playlist_jobs.values(), key=lambda job: job.get("created_at", 0), default=None)
+                    snapshot = json.loads(json.dumps(latest, ensure_ascii=False)) if latest else None
+                return self.send_json(200, snapshot or {"job": None})
+
+            if parsed.path.startswith("/api/netease/playlist-import/"):
+                job_id = parsed.path.rsplit("/", 1)[-1]
+                job = playlist_job_snapshot(job_id)
+                return self.send_json(200, job) if job else self.send_json(404, {"error": "导入任务不存在"})
+
             if parsed.path == "/api/netease/search":
                 keywords = str(query.get("q") or "").strip()
                 if not keywords:
@@ -530,6 +711,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(200, {"songs": normalized})
 
             return self.send_json(404, {"error": "接口不存在"})
+        except ValueError as exc:
+            return self.send_json(400, {"error": str(exc)})
         except Exception as exc:
             return self.send_json(502, {"error": str(exc)})
 
@@ -648,6 +831,11 @@ class Handler(BaseHTTPRequestHandler):
                     },
                 )
 
+            if parsed.path == "/api/netease/playlist-import":
+                body = self.read_json()
+                job = start_playlist_import(body.get("input"), str(body.get("level") or "exhigh").strip().lower())
+                return self.send_json(202, job)
+
             if parsed.path == "/api/netease/download":
                 body = self.read_json()
                 song_id = str(body.get("id") or "").strip()
@@ -659,8 +847,7 @@ class Handler(BaseHTTPRequestHandler):
                 artist = str(body.get("artist") or "").strip()
                 album = str(body.get("album") or "").strip()
                 level = str(body.get("level") or "exhigh").strip().lower()
-                allowed_levels = {"standard", "higher", "exhigh", "lossless", "hires"}
-                if level not in allowed_levels:
+                if level not in ALLOWED_LEVELS:
                     return self.send_json(400, {"error": "不支持的音质"})
                 result = download_song(
                     song_id,
@@ -681,7 +868,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(200, {"ok": True})
 
             return self.send_json(404, {"error": "接口不存在"})
-        except FileExistsError as exc:
+        except PlaylistBusyError as exc:
             return self.send_json(409, {"error": str(exc)})
         except (ValueError, json.JSONDecodeError) as exc:
             return self.send_json(400, {"error": str(exc)})

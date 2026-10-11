@@ -112,3 +112,22 @@
   box-sizing: border-box;
   resize: vertical;
 }
+
+
+.netease-playlist-fold { margin-top: 16px; }
+.netease-playlist-form { display: grid; gap: 10px; padding-top: 10px; }
+.netease-playlist-form .button-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.netease-playlist-form .field input { width: 100%; box-sizing: border-box; }
+.netease-playlist-tracks, .netease-playlist-results {
+  max-height: 220px;
+  overflow: auto;
+  display: grid;
+  gap: 4px;
+  font-size: 0.9rem;
+}
+.netease-playlist-tracks[hidden], .netease-playlist-results[hidden] { display: none; }
+.netease-playlist-tracks > div, .netease-playlist-results > div { padding: 4px 0; border-bottom: 1px solid currentColor; }
+.netease-playlist-form progress { width: 100%; }
+
+.netease-playlist-form .status-line[data-kind="success"],
+.netease-playlist-form .status-line[data-kind="error"] { font-weight: 600; }
