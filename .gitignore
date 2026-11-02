@@ -21,3 +21,9 @@ android/**/build/
 # Environment variables
 .env
 settings.local.json
+
+# Frontend development and local QA
+node_modules/
+.planning/
+.playwright-cli/
+output/playwright/
