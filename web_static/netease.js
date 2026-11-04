@@ -26,7 +26,7 @@
     query: document.getElementById("neteaseQuery"),
     search: document.getElementById("neteaseSearch"),
     quality: document.getElementById("neteaseQuality"),
-    downloadWithAi: document.getElementById("neteaseDownloadWithAi"),
+    previewReading: document.getElementById("neteasePreviewReading"),
     results: document.getElementById("neteaseResults"),
     resultStatus: document.getElementById("neteaseResultStatus"),
     download: document.getElementById("neteaseDownload"),
@@ -366,7 +366,8 @@
       return;
     }
 
-    const withAi = Boolean(els.downloadWithAi?.checked);
+    const withReading = Boolean(els.previewReading?.checked);
+    const readingRevision = window.UtaLocalLyrics?.revision();
     els.download.disabled = true;
     els.search.disabled = true;
     try {
@@ -401,9 +402,9 @@
         await loadSongs().catch(() => {});
       }
 
-      if (withAi) {
+      if (withReading) {
         if (!payload.lyrics_saved && !payload.lyrics_existing && !payload.original_lrc) {
-          setResultStatus("没有拿到歌词，未提交 AI 生成", "error");
+          setResultStatus("没有拿到歌词，暂时无法预览注音", "error");
           return;
         }
         try {
@@ -415,17 +416,15 @@
               roman_lrc: payload.roman_lrc || "",
             }),
           });
-          if (typeof populateWorkspace === "function") populateWorkspace(workspace);
-          const job = await requestJson("/api/convert-jobs", {
-            method: "POST",
-            body: JSON.stringify({ type: "generate_ruby_from_rows", song_name: payload.song_name, concurrency: 4 }),
-          });
-          if (typeof loadJobs === "function") await loadJobs();
-          if (typeof scheduleJobPolling === "function") scheduleJobPolling();
-          setResultStatus(`已提交注音生成：${job.song_name}`, "success");
-          showToast("注音生成任务已开始");
+          if (window.UtaLocalLyrics.revision() !== readingRevision) {
+            setResultStatus("下载已完成。歌词草稿已修改，可从歌曲菜单重新打开本地注音", "success");
+            return;
+          }
+          window.UtaLocalLyrics.preview(workspace);
+          setResultStatus("本地注音预览已就绪，请检查后应用", "success");
+          showToast("本地预览完成，未调用 AI");
         } catch (error) {
-          setResultStatus(`注音生成提交失败：${error.message}`, "error");
+          setResultStatus(`本地注音预览失败：${error.message}`, "error");
         }
       }
     } catch (error) {

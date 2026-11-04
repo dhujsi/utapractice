@@ -1,5 +1,5 @@
 const state = {
-  page: "practice",
+  page: "library",
   songs: [],
   current: null,
   lyrics: [],
@@ -8,6 +8,8 @@ const state = {
   displayMode: "both",
   align: "center",
   activeLine: null,
+  lyricNodes: [],
+  followLyrics: true,
   showRuby: true,
   ab: { a: null, b: null },
   renameTarget: null,
@@ -53,6 +55,7 @@ const els = {
   playerView: document.getElementById("playerView"),
   searchView: document.getElementById("searchView"),
   lyrics: document.getElementById("lyrics"),
+  resumeLyrics: document.getElementById("resumeLyrics"),
   emptyState: document.getElementById("emptyState"),
   practiceHeader: document.getElementById("practiceHeader"),
   practiceSongTitle: document.getElementById("practiceSongTitle"),
@@ -136,6 +139,10 @@ const els = {
 
 let jobPollTimer = null;
 let audioSourceToken = 0;
+let songRequestToken = 0;
+let currentSongToken = 0;
+let pendingAudioIntent = null;
+let cancelPendingSeek = null;
 const EDGE_SWIPE_WIDTH = 36;
 const SIDEBAR_SWIPE_DISTANCE = 48;
 const SIDEBAR_SWIPE_RATIO = 1.2;
@@ -289,10 +296,24 @@ function initAndroidBridge() {
 window.addEventListener("utapractice-android", async (event) => {
   const detail = event.detail || {};
   if (detail.channel === "audio") {
-    if (detail.status === "done" && detail.song_name && state.current?.name === detail.song_name) {
-      await refreshSongsAfterLibraryMutation(detail.song_name).catch(() => {});
-    } else if (detail.status === "failed" && state.current?.name === detail.song_name) {
+    const intent = currentAudioIntent();
+    if (!intent || !intent.waitingForDownload || detail.song_name !== intent.songName) return;
+    if (detail.key != null && Number(detail.key) !== intent.key) return;
+    if (detail.status === "done") {
+      // Older APKs omit the key from this event. audioUrl verifies the cached key.
+      // If a previous key finished, request the current key after the native
+      // in-flight entry has been removed; never reload lyrics or reset A-B here.
+      if (audioSourceUrl(state.current, intent.key)) {
+        syncAudioSource();
+      } else {
+        setTimeout(() => {
+          if (currentAudioIntent() === intent) syncAudioSource();
+        }, 100);
+      }
+    } else if (detail.status === "failed") {
+      intent.shouldPlay = false;
       els.songAvailability.textContent = `${songAvailabilityText(state.current)} · ${detail.message || "音频下载失败"}`;
+      notifyPlaybackChange();
     }
     return;
   }
@@ -325,17 +346,7 @@ window.addEventListener("utapractice-android", async (event) => {
 });
 
 function setPage(page) {
-  state.page = page;
-  els.sideNav.querySelectorAll("button[data-page]").forEach((node) => {
-    node.classList.toggle("active", node.dataset.page === page);
-  });
-  els.sidePages.forEach((panel) => panel.classList.toggle("active", panel.dataset.pagePanel === page));
-  els.playerView.hidden = page !== "practice";
-  if (els.searchView) els.searchView.hidden = page !== "search";
-  if (els.libraryView) els.libraryView.hidden = page !== "library";
-  if (page === "search") {
-    loadJobs().then(scheduleJobPollingIfNeeded).catch(() => {});
-  }
+  window.UtaShell?.navigate(page);
 }
 
 let sidebarSwipeStart = null;
@@ -362,7 +373,7 @@ function closeSidebar() {
 }
 
 function shouldIgnoreSidebarSwipe(target) {
-  return Boolean(target.closest("audio, dialog"));
+  return Boolean(target.closest('audio, dialog, input[type="range"], [role="slider"]'));
 }
 
 function onSidebarSwipeStart(event) {
@@ -508,106 +519,7 @@ function libraryFlags(song) {
 }
 
 function renderLibraryList() {
-  if (!els.libraryList) return;
-  els.libraryList.innerHTML = "";
-  const query = state.libraryQuery.trim().toLocaleLowerCase();
-  const visibleSongs = query
-    ? state.songs.filter((song) => songLabel(song).toLocaleLowerCase().includes(query) || song.name.toLocaleLowerCase().includes(query))
-    : state.songs;
-  els.libraryViewStatus.textContent = query
-    ? `找到 ${visibleSongs.length} 首歌曲`
-    : `共 ${state.songs.length} 首歌曲；选择歌曲进入练习。`;
-  if (!state.songs.length) {
-    const empty = document.createElement("p");
-    empty.className = "library-empty";
-    empty.textContent = "歌库为空，点左侧「添加歌曲」或「添加歌词」导入";
-    els.libraryList.append(empty);
-    return;
-  }
-  if (!visibleSongs.length) {
-    const empty = document.createElement("p");
-    empty.className = "library-empty";
-    empty.textContent = "没有匹配的歌曲";
-    els.libraryList.append(empty);
-    return;
-  }
-  for (const song of visibleSongs) {
-    const item = document.createElement("article");
-    item.className = "library-item";
-    item.dataset.songName = song.name;
-
-    const main = document.createElement("button");
-    main.type = "button";
-    main.className = "library-item-main";
-    main.setAttribute("aria-label", `载入 ${songLabel(song)}`);
-    const title = document.createElement("strong");
-    title.textContent = songLabel(song);
-    const meta = document.createElement("span");
-    meta.className = "meta-line";
-    meta.textContent = libraryFlags(song);
-    main.append(title, meta);
-    main.addEventListener("click", async () => {
-      await loadSong(song.name).catch((error) => showToast(error.message));
-      setPage("practice");
-      closeSidebarOnMobile();
-    });
-
-    const actions = document.createElement("div");
-    actions.className = "library-item-actions";
-
-    const editButton = document.createElement("button");
-    editButton.type = "button";
-    editButton.textContent = "编辑";
-    editButton.title = "编辑歌词";
-    editButton.setAttribute("aria-label", `编辑 ${songLabel(song)} 的歌词`);
-    editButton.addEventListener("click", async () => {
-      if (!state.current || state.current.name !== song.name) {
-        await loadSong(song.name).catch((error) => showToast(error.message));
-      }
-      els.editLyrics.click();
-      closeSidebarOnMobile();
-    });
-
-    const renameButton = document.createElement("button");
-    renameButton.type = "button";
-    renameButton.textContent = "重命名";
-    renameButton.setAttribute("aria-label", `重命名 ${songLabel(song)}`);
-    renameButton.addEventListener("click", () => {
-      state.renameTarget = song.name;
-      els.renameSongInput.value = song.name;
-      els.renameError.textContent = "";
-      els.renameDialog.showModal();
-      els.renameSongInput.focus();
-      els.renameSongInput.select();
-    });
-
-    const deleteButton = document.createElement("button");
-    deleteButton.type = "button";
-    deleteButton.className = "danger";
-    deleteButton.textContent = "归档";
-    deleteButton.title = "归档这首歌";
-    deleteButton.setAttribute("aria-label", `归档 ${songLabel(song)}`);
-    deleteButton.addEventListener("click", async () => {
-      const accepted = await confirmOperation({
-        title: "归档歌曲",
-        message: `确定归档「${songLabel(song)}」吗？音频、歌词和草稿会一起移到归档目录。`,
-        actionLabel: "确认归档",
-      });
-      if (!accepted) return;
-      try {
-        await requestJson(`/api/songs/${encodeURIComponent(song.name)}/delete`, { method: "POST" });
-        if (state.current?.name === song.name) state.current = null;
-        await loadSongs();
-        showToast("歌曲已归档");
-      } catch (error) {
-        showToast(error.message);
-      }
-    });
-
-    actions.append(editButton, renameButton, deleteButton);
-    item.append(main, actions);
-    els.libraryList.append(item);
-  }
+  window.UtaShell?.renderLibrary();
 }
 
 function setImportPanel(kind) {
@@ -667,18 +579,57 @@ function audioErrorMessage(error) {
 
 function reportAudioPlaybackError(error) {
   if (!audioPlayable(state.current)) return;
+  const intent = currentAudioIntent();
+  if (intent) { intent.shouldPlay = false; intent.failed = true; }
   const message = audioErrorMessage(error);
   els.songAvailability.textContent = `${songAvailabilityText(state.current)} · 播放失败：${message}`;
   showToast(`播放失败：${message}`);
+  notifyPlaybackChange();
 }
 
 function playCurrentAudio() {
   if (!audioPlayable(state.current)) return;
-  if (!els.audio.src && remoteAudioAvailable(state.current)) {
+  let intent = currentAudioIntent();
+  if (!els.audio.src || intent?.waitingForDownload || intent?.failed || els.audio.error) {
+    if (intent) intent.shouldPlay = true;
     syncAudioSource({ preserveTime: true });
+    intent = currentAudioIntent();
+    if (intent) intent.shouldPlay = true;
+    notifyPlaybackChange();
     return;
   }
-  els.audio.play().catch(reportAudioPlaybackError);
+  if (intent) {
+    intent.shouldPlay = true;
+    notifyPlaybackChange();
+    return;
+  }
+  const token = audioSourceToken;
+  els.audio.play().catch((error) => {
+    if (token === audioSourceToken) reportAudioPlaybackError(error);
+  });
+}
+
+function currentAudioIntent() {
+  const intent = pendingAudioIntent;
+  return intent && intent.songName === state.current?.name && intent.songToken === currentSongToken
+    && intent.token === audioSourceToken ? intent : null;
+}
+
+function isPlaybackRequested() {
+  return Boolean(currentAudioIntent()?.shouldPlay || !els.audio.paused);
+}
+
+function notifyPlaybackChange() {
+  window.dispatchEvent(new CustomEvent("utapractice:playbackchange", {
+    detail: { song: state.current, playing: isPlaybackRequested(), pending: Boolean(currentAudioIntent()) },
+  }));
+}
+
+function pauseCurrentAudio() {
+  const intent = currentAudioIntent();
+  if (intent) intent.shouldPlay = false;
+  els.audio.pause();
+  notifyPlaybackChange();
 }
 
 function audioSourceUrl(song, key) {
@@ -800,8 +751,6 @@ function renderSongSelect() {
 
   if (state.current && songs.some((song) => song.name === state.current.name)) {
     els.songSelect.value = state.current.name;
-  } else {
-    loadSong(songs[0].name).catch((error) => showToast(error.message));
   }
   renderLibraryList();
   renderAudioTargetOptions();
@@ -824,6 +773,7 @@ function renderLyrics() {
   els.lyrics.className = `lyrics align-${state.align}`;
   els.lyrics.innerHTML = "";
   state.activeLine = null;
+  state.lyricNodes = [];
 
   if (!state.lyrics.length) {
     const empty = document.createElement("div");
@@ -837,25 +787,62 @@ function renderLyrics() {
     const line = state.lyrics[index];
     const node = document.createElement("div");
     node.className = "lyric-line";
+    node.tabIndex = 0;
+    node.setAttribute("role", "button");
+    node.setAttribute("aria-label", `跳转到 ${formatTime(line.time || 0)}`);
     node.dataset.startTime = String(line.time ?? 0);
-    node.dataset.endTime = String(state.lyrics[index + 1]?.time ?? 999999);
+    node.dataset.endTime = String(state.lyrics[index + 1]?.time ?? Infinity);
     node.innerHTML = lineText(line);
-    node.addEventListener("click", () => {
+    const selectLine = () => {
       if (!audioPlayable(state.current)) return;
       seekAudioTo(Number(line.time || 0), { play: true });
+    };
+    node.addEventListener("click", selectLine);
+    node.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      event.preventDefault();
+      event.stopPropagation();
+      selectLine();
     });
     els.lyrics.append(node);
+    state.lyricNodes.push(node);
   }
+}
+
+function suspendLyricFollowing() {
+  state.followLyrics = false;
+  if (els.resumeLyrics) els.resumeLyrics.hidden = !state.lyrics.length;
+}
+
+function scrollToActiveLyric() {
+  const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+  state.activeLine?.scrollIntoView({ behavior, block: "center" });
+}
+
+function resumeLyricFollowing() {
+  state.followLyrics = true;
+  if (els.resumeLyrics) els.resumeLyrics.hidden = true;
+  highlightCurrentLyric();
+  scrollToActiveLyric();
 }
 
 function seekAudioTo(time, { play = false } = {}) {
   const target = Math.max(0, Number(time) || 0);
+  const intent = currentAudioIntent();
+  if (intent) {
+    intent.time = target;
+    if (play) intent.shouldPlay = true;
+    notifyPlaybackChange();
+    return;
+  }
+  cancelPendingSeek?.();
   const token = audioSourceToken;
   const applySeek = () => {
     if (token !== audioSourceToken) return;
     const duration = Number(els.audio.duration);
     els.audio.currentTime = Number.isFinite(duration) && duration > 0 ? Math.min(target, duration) : target;
     if (play) playCurrentAudio();
+    highlightCurrentLyric();
   };
 
   if (els.audio.readyState >= 1) {
@@ -863,20 +850,30 @@ function seekAudioTo(time, { play = false } = {}) {
     return;
   }
 
-  const onReady = () => {
+  const cleanup = () => {
     els.audio.removeEventListener("loadedmetadata", onReady);
     els.audio.removeEventListener("canplay", onReady);
+    if (cancelPendingSeek === cleanup) cancelPendingSeek = null;
+  };
+  const onReady = () => {
+    cleanup();
     applySeek();
   };
+  cancelPendingSeek = cleanup;
   els.audio.addEventListener("loadedmetadata", onReady, { once: true });
   els.audio.addEventListener("canplay", onReady, { once: true });
 }
 
 function resetAudioElement() {
   audioSourceToken += 1;
+  pendingAudioIntent = null;
+  cancelPendingSeek?.();
+  const rate = els.audio.playbackRate || 1;
   els.audio.pause();
   els.audio.removeAttribute("src");
   els.audio.load();
+  els.audio.defaultPlaybackRate = rate;
+  els.audio.playbackRate = rate;
   try {
     els.audio.currentTime = 0;
   } catch {
@@ -886,48 +883,84 @@ function resetAudioElement() {
 
 function syncAudioSource({ preserveTime = true } = {}) {
   if (!audioPlayable(state.current)) return;
+  const previous = currentAudioIntent();
   const key = Number(els.keySlider.value);
   const sourceUrl = audioSourceUrl(state.current, key);
-  if (!sourceUrl) {
-    if (remoteAudioAvailable(state.current) && typeof window.UtaPracticeAndroid?.ensureAudio === "function") {
-      els.songAvailability.textContent = `${songAvailabilityText(state.current)} · 正在下载音频…`;
-      window.UtaPracticeAndroid.ensureAudio(state.current.name, String(key));
-    }
-    return;
-  }
-  const currentTime = preserveTime ? els.audio.currentTime || 0 : 0;
-  const wasPaused = els.audio.paused;
+  const currentTime = preserveTime ? (previous?.time ?? els.audio.currentTime) || 0 : 0;
+  const rate = previous?.rate || els.audio.playbackRate || 1;
+  const shouldPlay = previous ? previous.shouldPlay : !els.audio.paused;
   const token = ++audioSourceToken;
+  cancelPendingSeek?.();
+  const intent = {
+    songName: state.current.name, songToken: currentSongToken, key, time: currentTime,
+    rate, shouldPlay, token, waitingForDownload: !sourceUrl,
+  };
+  pendingAudioIntent = intent;
   els.keyOutput.value = String(key);
   if (els.keySummaryValue) els.keySummaryValue.textContent = key > 0 ? `+${key}` : String(key);
-  els.audio.addEventListener(
-    "loadedmetadata",
-    () => {
-      if (token !== audioSourceToken) return;
-      if (currentTime > 0 && currentTime < els.audio.duration) els.audio.currentTime = currentTime;
-      if (!wasPaused) playCurrentAudio();
-    },
-    { once: true },
-  );
+  els.audio.pause();
+  els.audio.defaultPlaybackRate = rate;
+  if (!sourceUrl) {
+    els.audio.removeAttribute("src");
+    els.audio.load();
+    els.audio.playbackRate = rate;
+    if (remoteAudioAvailable(state.current) && typeof window.UtaPracticeAndroid?.ensureAudio === "function") {
+      els.songAvailability.textContent = `${songAvailabilityText(state.current)} · 正在下载音频…`;
+      try {
+        window.UtaPracticeAndroid.ensureAudio(intent.songName, String(key));
+      } catch (error) {
+        intent.shouldPlay = false;
+        reportAudioPlaybackError(error);
+      }
+    }
+    notifyPlaybackChange();
+    return;
+  }
+  els.audio.addEventListener("loadedmetadata", () => {
+    if (token !== audioSourceToken || currentAudioIntent() !== intent) return;
+    const duration = Number(els.audio.duration);
+    els.audio.playbackRate = intent.rate;
+    els.audio.currentTime = Number.isFinite(duration) && duration > 0 ? Math.min(intent.time, duration) : intent.time;
+    pendingAudioIntent = null;
+    els.songAvailability.textContent = songAvailabilityText(state.current);
+    if (intent.shouldPlay) playCurrentAudio();
+    highlightCurrentLyric();
+    notifyPlaybackChange();
+  }, { once: true });
   els.audio.src = sourceUrl;
   els.audio.load();
+  els.audio.playbackRate = rate;
+  notifyPlaybackChange();
 }
 
 async function loadSongs() {
   state.songs = await requestJson("/api/songs");
   renderSongSelect();
+  window.dispatchEvent(new CustomEvent("utapractice:librarychange", { detail: { songs: state.songs } }));
+  return state.songs;
 }
 
-async function loadSong(name) {
-  if (!name) return;
-  const song = await requestJson(`/api/songs/${encodeURIComponent(name)}`);
+// Resolves to the committed song, or null when a newer request supersedes it.
+// Playback options also apply while Android downloads the requested song/key.
+async function loadSong(name, { play = false, time = 0, rate } = {}) {
+  if (!name) return null;
+  const requestToken = ++songRequestToken;
+  let song;
+  try {
+    song = await requestJson(`/api/songs/${encodeURIComponent(name)}`);
+  } catch (error) {
+    if (requestToken !== songRequestToken) return null;
+    throw error;
+  }
+  if (requestToken !== songRequestToken) return null;
+  currentSongToken = requestToken;
   state.current = song;
   state.lyrics = song.lyrics || [];
 
   els.emptyState.hidden = true;
   els.practiceHeader.hidden = false;
   els.practiceSongTitle.textContent = songLabel(song);
-  els.practiceSongStatus.textContent = songAvailabilityText(song);
+  els.practiceSongStatus.textContent = !audioPlayable(song) ? (song.has_audio ? "音频格式暂不支持，仍可查看歌词" : "仅有歌词，可以稍后添加音频") : "";
   els.songPanel.hidden = false;
   els.settingsPanel.hidden = false;
   els.songTitle.textContent = `♫ ${songLabel(song)}`;
@@ -949,23 +982,52 @@ async function loadSong(name) {
   resetAudioElement();
   resetAB();
 
-  if (canPlay) syncAudioSource({ preserveTime: false });
+  if (Number.isFinite(rate) && rate > 0) {
+    els.audio.defaultPlaybackRate = rate;
+    els.audio.playbackRate = rate;
+  }
+  if (canPlay) {
+    syncAudioSource({ preserveTime: false });
+    const intent = currentAudioIntent();
+    if (intent) {
+      intent.time = Math.max(0, Number(time) || 0);
+      intent.shouldPlay = Boolean(play);
+    }
+  }
+  state.followLyrics = true;
+  if (els.resumeLyrics) els.resumeLyrics.hidden = true;
   renderLyrics();
   els.songSelect.value = song.name;
+  window.dispatchEvent(new CustomEvent("utapractice:songchange", { detail: { song } }));
+  notifyPlaybackChange();
+  return song;
 }
 
 async function refreshSongsAfterLibraryMutation(affectedName = "") {
   const previousCurrent = state.current?.name || "";
+  const requestToken = songRequestToken;
   await loadSongs();
-  const reloadName = [affectedName, previousCurrent].find((name) => name && state.songs.some((song) => song.name === name));
-  if (reloadName) await loadSong(reloadName);
+  // Importing another song must not interrupt listening or supersede a user selection.
+  if (songRequestToken !== requestToken) return;
+  const stillExists = state.songs.some((song) => song.name === previousCurrent);
+  if (stillExists && affectedName && affectedName !== previousCurrent) return;
+  const reloadName = [stillExists ? previousCurrent : affectedName, state.songs[0]?.name]
+    .find((name) => name && state.songs.some((song) => song.name === name));
+  if (!reloadName) return;
+  const pending = currentAudioIntent();
+  const position = pending?.time ?? els.audio.currentTime;
+  const rate = pending?.rate ?? els.audio.playbackRate;
+  const play = isPlaybackRequested();
+  const ab = { ...state.ab };
+  const loaded = await loadSong(reloadName, { time: position, rate, play });
+  if (loaded && previousCurrent) { state.ab = ab; updateABStatus(); }
 }
 
 function highlightCurrentLyric() {
   if (!audioPlayable(state.current)) return;
   if (enforceABLoop()) return;
   const currentTime = els.audio.currentTime;
-  const lines = els.lyrics.querySelectorAll(".lyric-line");
+  const lines = state.lyricNodes;
   for (const line of lines) {
     const start = Number(line.dataset.startTime);
     const end = Number(line.dataset.endTime);
@@ -974,7 +1036,7 @@ function highlightCurrentLyric() {
         state.activeLine?.classList.remove("active");
         line.classList.add("active");
         state.activeLine = line;
-        line.scrollIntoView({ behavior: "smooth", block: "center" });
+        if (state.followLyrics) scrollToActiveLyric();
       }
       return;
     }
@@ -984,7 +1046,7 @@ function highlightCurrentLyric() {
 }
 
 function enforceABLoop() {
-  if (!audioPlayable(state.current) || !abLoopActive()) return false;
+  if (!audioPlayable(state.current) || !abLoopActive() || els.audio.paused) return false;
   const currentTime = els.audio.currentTime || 0;
   if (currentTime >= state.ab.b) {
     els.audio.currentTime = state.ab.a;
@@ -1001,13 +1063,16 @@ window.UtaPracticeKeepAliveTick = () => {
 
 async function saveMeta(patch, message) {
   if (!state.current) return;
-  const result = await requestJson(`/api/songs/${encodeURIComponent(state.current.name)}/meta`, {
+  const name = state.current.name;
+  const result = await requestJson(`/api/songs/${encodeURIComponent(name)}/meta`, {
     method: "POST",
     body: JSON.stringify(patch),
   });
-  Object.assign(state.current, result.info || {});
-  const song = state.songs.find((item) => item.name === state.current.name);
+  if (state.current?.name === name) Object.assign(state.current, result.info || {});
+  const song = state.songs.find((item) => item.name === name);
   if (song) Object.assign(song, result.info || {});
+  renderLibraryList();
+  window.UtaShell?.updatePlayer();
   showToast(message);
 }
 
@@ -1185,6 +1250,7 @@ async function openWorkspaceJob(job) {
   setPage("search");
   await loadWorkspace(job.song_name);
   await previewGenerated({ refreshWorkspace: true });
+  document.getElementById("generatedResults")?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
 function renderJobs(jobs) {
@@ -1345,7 +1411,7 @@ function scheduleJobPolling() {
       if (!jobs.some((job) => job.status === "queued" || job.status === "running")) {
         clearInterval(jobPollTimer);
         jobPollTimer = null;
-        if (state.current?.name) await loadSong(state.current.name);
+        if (state.current?.name) await refreshSongsAfterLibraryMutation(state.current.name);
       }
     } catch {
       clearInterval(jobPollTimer);
@@ -1411,6 +1477,8 @@ function renderGenerated(lyrics) {
     els.generatedPreviewBox.textContent = "暂无生成结果";
     return;
   }
+  const results = document.getElementById("generatedResults");
+  if (results) results.open = true;
   for (const line of lyrics) {
     const item = document.createElement("div");
     item.className = "generated-row";
@@ -1454,6 +1522,7 @@ function workspaceHasGenerated(workspace) {
 }
 
 function clearGeneratedPreview(message) {
+  window.UtaLocalLyrics?.invalidate();
   renderGenerated([]);
   if (state.workspace.data) {
     state.workspace.data.generated_lyrics = [];
@@ -1463,6 +1532,9 @@ function clearGeneratedPreview(message) {
 }
 
 function populateWorkspace(workspace) {
+  window.UtaLocalLyrics?.invalidate();
+  const workshop = document.getElementById("lyricsWorkshop");
+  if (workshop) workshop.open = true;
   state.workspace.data = workspace;
   els.workspaceSongName.value = workspace.song_name || workspaceName();
   els.workspaceArtist.value = workspace.artist || "";
@@ -1477,6 +1549,9 @@ function populateWorkspace(workspace) {
 }
 
 function renderPreview(preview) {
+  window.UtaLocalLyrics?.invalidate();
+  const workshop = document.getElementById("lyricsWorkshop");
+  if (workshop) workshop.open = true;
   state.workspace.preview = preview;
   els.workspaceOriginalLrc.value = preview.original_lrc || "";
   els.workspaceTranslationLrc.value = preview.translation_lrc || "";
@@ -1742,14 +1817,26 @@ if (els.apkSyncAll) {
     }
   });
 }
+els.lyrics.addEventListener("wheel", suspendLyricFollowing, { passive: true });
+els.lyrics.addEventListener("touchstart", suspendLyricFollowing, { passive: true });
+els.lyrics.addEventListener("pointerdown", suspendLyricFollowing, { passive: true });
+els.lyrics.addEventListener("keydown", (event) => {
+  if (["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End"].includes(event.key)) suspendLyricFollowing();
+});
+els.resumeLyrics?.addEventListener("click", resumeLyricFollowing);
 els.audio.addEventListener("timeupdate", highlightCurrentLyric);
+els.audio.addEventListener("ratechange", () => {
+  const intent = currentAudioIntent();
+  if (intent) intent.rate = els.audio.playbackRate;
+  els.audio.defaultPlaybackRate = els.audio.playbackRate;
+});
 els.audio.addEventListener("play", () => {
-  els.playButton.textContent = "II";
   syncAndroidLoopKeepAlive();
+  notifyPlaybackChange();
 });
 els.audio.addEventListener("pause", () => {
-  els.playButton.textContent = "▶";
   syncAndroidLoopKeepAlive();
+  notifyPlaybackChange();
 });
 els.audio.addEventListener("ended", () => {
   syncAndroidLoopKeepAlive();
@@ -1760,14 +1847,17 @@ els.audio.addEventListener("error", () => {
 });
 els.playButton.addEventListener("click", () => {
   if (!audioPlayable(state.current)) return;
-  if (els.audio.paused) playCurrentAudio();
-  else els.audio.pause();
+  if (isPlaybackRequested()) pauseCurrentAudio();
+  else playCurrentAudio();
 });
 els.speedButton.addEventListener("click", () => {
   const rates = [1, 0.9, 0.8, 0.5];
   const currentIndex = rates.findIndex((rate) => Math.abs(els.audio.playbackRate - rate) < 0.01);
   const next = rates[(currentIndex + 1) % rates.length];
+  els.audio.defaultPlaybackRate = next;
   els.audio.playbackRate = next;
+  const intent = currentAudioIntent();
+  if (intent) intent.rate = next;
   els.speedButton.textContent = `${next.toFixed(2).replace(".00", "")}x`;
 });
 els.setAButton.addEventListener("click", () => setABPoint("a"));
@@ -1779,41 +1869,54 @@ els.mobileABButton.addEventListener("pointerdown", () => els.abHint.classList.ad
   els.mobileABButton.addEventListener(eventName, () => els.abHint.classList.remove("visible"));
 });
 
-els.sideNav.addEventListener("click", (event) => {
-  const button = event.target.closest("button[data-page]");
-  if (!button) return;
-  setPage(button.dataset.page);
-});
 document.addEventListener("keydown", (event) => {
-  if (["INPUT", "TEXTAREA", "SELECT"].includes(event.target.tagName)) return;
+  if (event.target.closest("input, textarea, select, button, dialog, [contenteditable=true], [role=button]")) return;
   if (event.code === "Space" && audioPlayable(state.current) && state.page === "practice") {
     event.preventDefault();
     els.playButton.click();
   }
 });
 
+let lyricsEditorTarget = null;
 els.editLyrics.addEventListener("click", () => {
   if (!state.current) return;
+  lyricsEditorTarget = { name: state.current.name, saving: false };
+  els.saveLyrics.disabled = false;
   els.editorError.textContent = "";
   els.lyricsEditor.value = JSON.stringify(state.lyrics, null, 2);
   els.lyricsDialog.showModal();
 });
 els.saveLyrics.addEventListener("click", async () => {
+  const target = lyricsEditorTarget;
+  if (!target || target.saving) return;
   try {
     const nextLyrics = JSON.parse(els.lyricsEditor.value);
-    await requestJson(`/api/songs/${encodeURIComponent(state.current.name)}/lyrics`, {
+    target.saving = true;
+    els.saveLyrics.disabled = true;
+    els.editorError.textContent = "";
+    await requestJson(`/api/songs/${encodeURIComponent(target.name)}/lyrics`, {
       method: "POST",
       body: JSON.stringify(nextLyrics),
     });
-    state.lyrics = nextLyrics;
-    state.current.has_lyrics = true;
-    state.current.lyrics_type = "json";
-    renderLyrics();
-    els.lyricsDialog.close();
+    if (state.current?.name === target.name) {
+      state.lyrics = nextLyrics;
+      state.current.lyrics = nextLyrics;
+      state.current.has_lyrics = true;
+      state.current.lyrics_type = "json";
+      renderLyrics();
+    }
+    if (lyricsEditorTarget === target) els.lyricsDialog.close();
     showToast("歌词已保存");
   } catch (error) {
-    els.editorError.textContent = error.message;
+    if (lyricsEditorTarget === target) els.editorError.textContent = error.message;
+  } finally {
+    target.saving = false;
+    if (lyricsEditorTarget === target) els.saveLyrics.disabled = false;
   }
+});
+els.lyricsDialog.addEventListener("close", () => {
+  lyricsEditorTarget = null;
+  els.saveLyrics.disabled = false;
 });
 els.confirmRename?.addEventListener("click", async () => {
   const oldName = state.renameTarget;
@@ -1831,6 +1934,7 @@ els.confirmRename?.addEventListener("click", async () => {
     });
     state.renameTarget = null;
     els.renameDialog.close("save");
+    window.dispatchEvent(new CustomEvent("utapractice:songrenamed", { detail: { oldName, newName: result.song_name } }));
     await refreshSongsAfterLibraryMutation(result.song_name);
     showToast("歌曲已重命名");
   } catch (error) {
@@ -1900,24 +2004,13 @@ els.testApiSettings.addEventListener("click", async () => {
 els.searchLyrics.addEventListener("click", () => searchAll());
 els.saveWorkspace.addEventListener("click", () => saveWorkspace().catch((error) => showToast(error.message)));
 els.realignWorkspace.addEventListener("click", () => realignWorkspace().catch((error) => showToast(error.message)));
-els.generateWorkspaceRuby.addEventListener("click", () => generateWorkspaceRuby().catch((error) => {
+document.getElementById("generateWorkspaceAi")?.addEventListener("click", () => generateWorkspaceRuby().catch((error) => {
   setWorkspaceStatus(`提交失败：${error.message}`);
   showToast("提交失败");
 }));
 els.previewGenerated.addEventListener("click", () => previewGenerated().catch((error) => showToast(error.message)));
 els.refreshJobs.addEventListener("click", () => loadJobs().catch((error) => showToast(error.message)));
-els.openSidebar.addEventListener("click", openSidebarOnMobile);
-els.closeSidebar.addEventListener("click", closeSidebar);
-els.sidebarBackdrop.addEventListener("click", closeSidebar);
-window.addEventListener("resize", () => {
-  if (!isMobileLayout()) closeSidebar();
-});
-document.addEventListener("touchstart", onSidebarSwipeStart, { passive: true });
-document.addEventListener("touchmove", onSidebarSwipeMove, { passive: false });
-document.addEventListener("touchend", onSidebarSwipeEnd, { passive: true });
 
 initAndroidBridge();
 
-Promise.all([loadSettings(), loadSongs(), loadJobs()])
-  .then(([, , jobs]) => scheduleJobPollingIfNeeded(jobs))
-  .catch((error) => showToast(error.message));
+// player-ui.js owns application startup and session restoration.

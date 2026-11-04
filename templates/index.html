@@ -3,138 +3,247 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#f4f6f9">
-  <title>练歌房</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22><text y=%2252%22 font-size=%2252%22>♫</text></svg>">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="color-scheme" content="light">
+  <title>UtaPractice · 我的音乐</title>
+  <link rel="icon" href="/web_static/icon.svg" type="image/svg+xml">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="stylesheet" href="/web_static/app.css">
   <link rel="stylesheet" href="/web_static/netease.css">
 </head>
 <body>
-  <div class="app-shell" id="appShell">
-    <div class="sidebar-backdrop" id="sidebarBackdrop" aria-hidden="true"></div>
-    <aside class="sidebar">
-      <div class="sidebar-header">
-        <div class="brand">
-          <div class="brand-mark" aria-hidden="true">♫</div>
-          <div class="brand-copy">
-            <p class="brand-eyebrow">UTAPRACTICE</p>
-            <h1>练歌房</h1>
-            <p>专注每一句</p>
+<svg class="svg-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs><symbol id="i-music" viewBox="0 0 24 24"><path d="M9 18V5l12-2v13M9 8l12-2"/><ellipse cx="6" cy="18" rx="3" ry="2.5"/><ellipse cx="18" cy="16" rx="3" ry="2.5"/></symbol><symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></symbol><symbol id="i-settings" viewBox="0 0 24 24"><path d="m10 3-.5 2-2 .9-1.9-.6-2 3.4L5 10v3l-1.4 1.3 2 3.5 1.9-.6 2 .9.5 2h4l.5-2 2-.9 1.9.6 2-3.5L19 13v-3l1.4-1.3-2-3.4-1.9.6-2-.9-.5-2Z"/><circle cx="12" cy="11.5" r="3"/></symbol><symbol id="i-play" viewBox="0 0 24 24"><path d="m9 5 11 7-11 7Z" fill="currentColor" stroke="none"/></symbol><symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="4"/></symbol><symbol id="i-next" viewBox="0 0 24 24"><path d="m5 5 11 7-11 7Z" fill="currentColor" stroke="none"/><path d="M19 5v14" stroke-width="3"/></symbol><symbol id="i-previous" viewBox="0 0 24 24"><path d="m19 5-11 7 11 7Z" fill="currentColor" stroke="none"/><path d="M5 5v14" stroke-width="3"/></symbol><symbol id="i-queue" viewBox="0 0 24 24"><path d="M4 5h16M4 11h16M4 17h8m4-1 4 3-4 3"/></symbol><symbol id="i-repeat" viewBox="0 0 24 24"><path d="m17 2 4 4-4 4M3 11V8a2 2 0 0 1 2-2h16M7 22l-4-4 4-4m14-1v3a2 2 0 0 1-2 2H3"/></symbol><symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol><symbol id="i-back" viewBox="0 0 24 24"><path d="m5 9 7 7 7-7"/></symbol><symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1" fill="currentColor"/><circle cx="12" cy="12" r="1" fill="currentColor"/><circle cx="19" cy="12" r="1" fill="currentColor"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol><symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol><symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 6h5m5 0h6M4 12h10m5 0h1M4 18h2m5 0h9"/><circle cx="11.5" cy="6" r="2.5"/><circle cx="16.5" cy="12" r="2.5"/><circle cx="8.5" cy="18" r="2.5"/></symbol><symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5"/></symbol><symbol id="i-edit" viewBox="0 0 24 24"><path d="m15 4 5 5M4 20l5-1L21 7l-5-5L4 14Z"/></symbol><symbol id="i-archive" viewBox="0 0 24 24"><path d="M4 8h16v12H4zM3 3h18v5H3zM9 12h6"/></symbol><symbol id="i-list-plus" viewBox="0 0 24 24"><path d="M4 5h16M4 11h9M4 17h9m5-5v10m-5-5h10"/></symbol><symbol id="i-lyrics" viewBox="0 0 24 24"><path d="M4 5h16M4 10h12M4 15h16M4 20h10"/></symbol></defs></svg>
+<div class="app-shell" id="appShell" data-page="library">
+  <header class="app-header">
+    <a class="brand" href="#library" aria-label="UtaPractice 练歌房"><strong>UtaPractice</strong><span>练歌房</span></a>
+    <button type="button" class="icon-button" data-page="settings" aria-label="打开设置"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-settings"></use></svg></button>
+  </header>
+  <main class="main-content">
+    <section class="library-view" id="libraryView" aria-labelledby="libraryHeading">
+      <header class="library-heading"><h1 id="libraryHeading" tabindex="-1">我的音乐</h1><button type="button" id="openImport" class="icon-button" aria-label="导入音乐" ><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-plus"></use></svg></button></header>
+      <label class="library-search"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"></use></svg><span class="sr-only">搜索歌库</span><input id="librarySearchInput" type="search" autocomplete="off" placeholder="搜索歌曲、歌手或专辑"></label>
+      <section class="continue-card" id="continueCard" aria-label="继续聆听" hidden>
+        <div class="continue-copy"><span>继续聆听</span><strong id="continueTitle">还没有选择歌曲</strong><span id="continueArtist">从我的音乐开始</span></div>
+        <div class="vinyl continue-vinyl" aria-hidden="true"><span class="vinyl-label"></span></div>
+        <button type="button" id="continuePlay" class="continue-play" aria-label="继续播放" ><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-play"></use></svg></button>
+        <div class="continue-track" aria-hidden="true"><span id="continueProgress"></span></div>
+      </section>
+      <div class="library-filters" id="libraryFilters" role="group" aria-label="歌曲分类">
+        <button type="button" class="active" data-library-filter="all" aria-pressed="true">全部歌曲</button>
+        <button type="button" data-library-filter="unlearned" aria-pressed="false">练习中</button>
+        <button type="button" data-library-filter="learned" aria-pressed="false">已学会</button>
+      </div>
+      <div class="library-toolbar"><button type="button" id="playAll" class="play-all"><span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-play"></use></svg></span>全部播放</button><span id="libraryCount" class="library-count">0 首</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-queue"></use></svg></div>
+      <p class="sr-only" id="libraryViewStatus" aria-live="polite">把喜欢的音乐，留在这里。</p>
+      <div class="library-list" id="libraryList"></div>
+      <div class="library-empty-actions" id="libraryEmptyActions"><button type="button" class="button-primary" data-open="import"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-upload"></use></svg>导入本地音乐</button><button type="button" data-page="search"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"></use></svg>去找歌</button></div>
+    </section>
+    <section class="search-view" id="searchView" hidden>
+        <div class="workspace-header search-workspace-header">
+          <div>
+
+            <h1>找歌</h1>
+            <p class="meta-line" id="workspaceEditorSong"></p>
           </div>
-          <button class="plain-icon mobile-only" id="closeSidebar" type="button" aria-label="返回">←</button>
+          <p class="status-line" id="workspaceStatus" aria-live="polite">找到喜欢的歌，也找到适合你的歌词。</p>
         </div>
 
-        <div class="sidebar-eyebrow">工作区</div>
-        <nav class="side-nav" aria-label="页面">
-          <button type="button" class="active" data-page="practice">
-            <span class="nav-item-main"><span class="nav-icon" aria-hidden="true">▶</span><span>练歌</span></span>
-            <span class="nav-item-meta">开始练习</span>
-          </button>
-          <button type="button" data-page="library">
-            <span class="nav-item-main"><span class="nav-icon" aria-hidden="true">▤</span><span>歌库</span></span>
-            <span class="nav-item-meta">管理歌曲</span>
-          </button>
-          <button type="button" data-page="search">
-            <span class="nav-item-main"><span class="nav-icon" aria-hidden="true">✦</span><span>歌词制作</span></span>
-            <span class="nav-item-meta">搜索与生成</span>
-          </button>
-        </nav>
-      </div>
-
-      <div class="sidebar-body">
-        <div class="side-page active" data-page-panel="practice">
-        <section class="panel">
-          <div class="panel-heading">
+        <section class="workspace-section search-panel">
+          <div class="step-heading">
+            <span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"></use></svg></span>
             <div>
-              <p class="sidebar-eyebrow">练习曲目</p>
-              <h2>选择歌曲</h2>
+              <h2>搜索音乐</h2>
+              <p class="meta-line">搜索结果不会自动写入歌库，确认下载或生成后才会保存。</p>
             </div>
-            <span class="panel-kicker">歌库</span>
           </div>
-          <div class="segmented" id="filterGroup" role="radiogroup" aria-label="筛选">
-            <button type="button" class="active" data-filter="all">全部</button>
-            <button type="button" data-filter="learned">已学会</button>
-            <button type="button" data-filter="unlearned">未学会</button>
+          <div class="search-input-row">
+            <label class="field">
+              <span>歌名、歌手或关键词</span>
+              <input id="workspaceSongName" type="search" autocomplete="off" placeholder="搜索歌曲、歌手或关键词">
+            </label>
+            <label class="field">
+              <span>歌词来源</span>
+              <select id="workspaceProvider">
+                <option value="netease" selected>网易云</option>
+                <option value="aggregate">聚合来源</option>
+                <option value="qq">QQ 音乐</option>
+                <option value="kugou">酷狗</option>
+                <option value="lrclib">LRCLIB</option>
+              </select>
+            </label>
+            <button type="button" id="searchLyrics" class="button-primary search-go-button">搜索</button>
           </div>
-          <label class="field">
-            <span>选择歌曲</span>
-            <select id="songSelect"></select>
-          </label>
-        </section>
+          <details class="search-fold search-advanced">
+            <summary>高级选项（歌手 / 专辑）</summary>
+            <div class="workspace-grid">
+              <label class="field">
+                <span>歌手</span>
+                <input id="workspaceArtist" type="text" autocomplete="off">
+              </label>
+              <label class="field">
+                <span>专辑</span>
+                <input id="workspaceAlbum" type="text" autocomplete="off">
+              </label>
+            </div>
+          </details>
+          <p class="status-line" id="searchLyricsStatus" aria-live="polite">输入关键词后搜索。</p>
 
-        <section class="panel song-panel" id="songPanel" hidden>
-          <div class="panel-heading song-panel-heading">
-            <div>
-              <p class="sidebar-eyebrow">当前歌曲</p>
-              <h2 id="songTitle"></h2>
-            </div>
-            <span class="song-status-dot" aria-hidden="true"></span>
+          <div class="search-results-grid">
+            <article class="results-pane">
+              <div class="section-heading">
+                <h3>歌词来源</h3>
+                <span class="meta-line" id="searchSummary">暂无结果</span>
+              </div>
+              <div class="search-results" id="searchResults"><p class="empty-copy">搜索后在这里选择歌词版本</p></div>
+            </article>
+            <article class="results-pane">
+              <div class="section-heading">
+                <h3>网易云歌曲</h3>
+                <span class="meta-line" id="neteaseResultStatus">随搜索显示</span>
+              </div>
+              <div class="netease-results" id="neteaseResults"><p class="empty-copy">搜索后在这里选择要下载的歌曲</p></div>
+            </article>
           </div>
-          <p class="meta-line" id="songAvailability"></p>
-          <div class="song-actions">
-            <button type="button" id="editLyrics" class="wide-button">编辑歌词</button>
+
+          <div class="netease-download-options">
+            <label class="field">
+              <span>下载音质</span>
+              <select id="neteaseQuality">
+                <option value="exhigh" selected>极高 / 320 kbps</option>
+                <option value="lossless">无损</option>
+                <option value="hires">Hi-Res</option>
+              </select>
+            </label>
+            <label class="check-row">
+              <input id="neteasePreviewReading" type="checkbox">
+              <span>下载后预览本地注音</span>
+            </label>
+            <button type="button" id="neteaseDownload" class="button-primary wide-button" disabled>下载选中歌曲</button>
           </div>
-          <details class="control-disclosure" id="keyField" hidden>
-            <summary>
-              <span class="disclosure-title"><strong>升降调</strong><small>实时调整播放音高</small></span>
-              <output id="keySummaryValue">0</output>
-            </summary>
-            <div class="disclosure-content">
-              <input id="keySlider" type="range" min="-12" max="12" value="0" aria-label="实时升降调">
-              <div class="range-scale" aria-hidden="true"><span>-12</span><span>原调</span><span>+12</span></div>
-              <output id="keyOutput">0</output>
+
+          <details class="search-fold netease-playlist-fold">
+            <summary>批量导入网易云歌单</summary>
+            <div class="netease-playlist-form">
+              <label class="field">
+                <span>歌单链接或 ID</span>
+                <input id="neteasePlaylistInput" type="text" autocomplete="off" placeholder="https://music.163.com/playlist?id=...">
+              </label>
               <div class="button-row">
-                <button type="button" id="saveKey">设为默认 Key</button>
-                <button type="button" id="resetKey">还原原 Key</button>
+                <button type="button" id="neteasePlaylistPreview">预览歌单</button>
+                <button type="button" id="neteasePlaylistImport" class="button-primary" disabled>开始批量导入</button>
+              </div>
+              <p class="meta-line">沿用上方音质设置，自动合并原文、翻译和罗马音。导入后可在歌曲菜单中选择“本地注音”。</p>
+              <p class="status-line" id="neteasePlaylistStatus" aria-live="polite">输入歌单链接或 ID 后预览。</p>
+              <div id="neteasePlaylistTracks" class="netease-playlist-tracks" hidden></div>
+              <div id="neteasePlaylistProgress" hidden>
+                <progress id="neteasePlaylistProgressBar" max="1" value="0" aria-label="歌单导入进度"></progress>
+                <p class="status-line" id="neteasePlaylistProgressText" aria-live="polite"></p>
+                <div id="neteasePlaylistResults" class="netease-playlist-results"></div>
               </div>
             </div>
           </details>
         </section>
 
-        <section class="panel song-panel" id="settingsPanel" hidden>
-          <div class="panel-heading">
-            <div>
-              <p class="sidebar-eyebrow">显示</p>
-              <h2>练习设置</h2>
-            </div>
-          </div>
-          <div class="setting-group">
-            <p class="setting-group-title">歌词呈现</p>
-            <label class="field">
-              <span>显示模式</span>
-              <select id="displayMode">
-                <option value="both">原文 + 译文</option>
-                <option value="original_roman">原文 + 罗马音</option>
-                <option value="original">仅原文</option>
-              </select>
-            </label>
-            <label class="check-row">
-              <input id="rubyToggle" type="checkbox" checked>
-              <span>显示假名标注</span>
-            </label>
-            <div class="field">
-              <span>歌词对齐</span>
-              <div class="segmented" id="alignGroup">
-                <button type="button" data-align="left">居左</button>
-                <button type="button" class="active" data-align="center">居中</button>
-                <button type="button" data-align="right">居右</button>
-              </div>
-            </div>
-          </div>
-          <div class="setting-group">
-            <p class="setting-group-title">学习记录</p>
-            <label class="field">
-              <span>备注</span>
-              <input id="rangeInput" type="text" autocomplete="off">
-            </label>
-            <label class="check-row">
-              <input id="learnedInput" type="checkbox">
-              <span>标记为已学会</span>
-            </label>
-          </div>
-        </section>
 
+
+        <details class="search-fold workshop-fold" id="lyricsWorkshop"><summary>歌词工坊 · 校对与注音</summary><div class="disclosure-content">
+          <p class="meta-line">使用已有日语罗马音或假名在本地注音，无需 AI。先预览再应用；不确定的行保留原文，可在读音栏校对。</p>
+
+          <div class="source-editor-grid">
+            <article>
+              <h3>原文 LRC</h3>
+              <textarea id="workspaceOriginalLrc" class="source-textarea" spellcheck="false" placeholder="该版本没有原文 LRC"></textarea>
+            </article>
+            <article>
+              <h3>翻译 LRC</h3>
+              <textarea id="workspaceTranslationLrc" class="source-textarea" spellcheck="false" placeholder="该版本没有译文"></textarea>
+            </article>
+            <article>
+              <h3>读音 / 罗马音 LRC</h3>
+              <textarea id="workspaceRomanLrc" class="source-textarea" spellcheck="false" placeholder="该版本没有罗马音/读音"></textarea>
+            </article>
+          </div>
+          <div class="step-actions">
+            <button type="button" id="saveWorkspace">保存草稿</button>
+            <button type="button" id="realignWorkspace">重新对齐时间轴</button>
+            <button type="button" id="generateWorkspaceRuby" class="button-primary">预览本地注音</button>
+          </div>
+          <details class="search-fold"><summary>AI 辅助（可选）</summary><div class="disclosure-content">
+            <p class="meta-line">仅在需要推测缺失读音时手动使用。结果可能有误，会调用设置中的 AI 服务并写入歌曲。</p>
+            <button type="button" id="generateWorkspaceAi">AI 生成并应用</button>
+          </div></details>
+        </div></details>
+
+        <details class="search-fold workshop-fold" id="generatedResults"><summary>查看生成结果</summary><div class="disclosure-content">
+
+          <div class="section-heading">
+            <h3>生成结果预览</h3>
+            <span class="meta-line" id="generatedSummary">尚未生成</span>
+          </div>
+          <div class="step-actions">
+            <button type="button" id="previewGenerated">刷新结果预览</button>
+            <button type="button" id="applyLocalRuby" class="button-primary" hidden disabled>应用到歌曲</button>
+          </div>
+          <p id="localRubyStatus" class="status-line" role="status" hidden></p>
+          <ul id="localRubyWarnings" class="local-ruby-warnings" hidden></ul>
+          <div class="generated-preview" id="generatedPreviewBox"></div>
+        </div></details>
+      </section>
+    <section class="settings-view" id="settingsView" aria-labelledby="settingsHeading" hidden>
+      <header class="workspace-header"><h1 id="settingsHeading" tabindex="-1">设置</h1><p class="meta-line">让每一次练习，都更顺手。</p></header>
+      <div class="settings-stack">
+        <details class="search-fold netease-panel-fold">
+          <summary>网易云账号与连接</summary>
+          <section class="netease-panel" id="neteasePanel">
+            <p class="status-line" id="neteaseStatus">正在检查网易云登录状态...</p>
+            <div class="button-row">
+              <button type="button" id="neteaseLogin">扫码登录</button>
+              <button type="button" id="neteaseLogout" hidden>退出网易云</button>
+            </div>
+            <div class="netease-qr" id="neteaseQrWrap" hidden>
+              <img id="neteaseQrImage" alt="网易云登录二维码">
+              <p class="status-line" id="neteaseQrMessage">等待扫码...</p>
+            </div>
+            <details class="netease-noscan" id="neteaseNoScanWrap">
+              <summary>免扫码登录（手机验证码 / 粘贴 Cookie）</summary>
+              <p class="status-line" id="neteaseNoScanStatus"></p>
+              <label class="field">
+                <span>手机号（验证码登录）</span>
+                <div class="netease-phone-row">
+                  <input id="neteaseCountryCode" type="tel" value="86" inputmode="numeric" aria-label="国家区号">
+                  <input id="neteasePhone" type="tel" inputmode="numeric" autocomplete="tel" placeholder="手机号">
+                </div>
+              </label>
+              <label class="field">
+                <span>短信验证码</span>
+                <div class="netease-phone-row">
+                  <input id="neteaseCaptcha" type="text" inputmode="numeric" autocomplete="one-time-code" placeholder="6 位验证码">
+                  <button type="button" id="neteaseSendCaptcha" class="wide-button">发送验证码</button>
+                </div>
+              </label>
+              <div class="button-row">
+                <button type="button" id="neteaseCaptchaLogin" class="wide-button">验证码登录</button>
+              </div>
+              <label class="field">
+                <span>粘贴 Cookie 登录（官方网页登录后复制）</span>
+                <textarea id="neteaseCookieInput" rows="3" placeholder="MUSIC_U=xxx; __csrf=xxx; ..."></textarea>
+              </label>
+              <div class="button-row">
+                <button type="button" id="neteaseCookieLogin" class="wide-button">保存 Cookie 登录</button>
+              </div>
+            </details>
+            <details class="netease-connection">
+              <summary>连接设置</summary>
+              <label class="field">
+                <span>网易云桥接地址</span>
+                <input id="neteaseBridgeUrl" type="url" placeholder="http://your-server.local:8503">
+              </label>
+              <button type="button" id="neteaseSaveBridge" class="wide-button">保存并重连</button>
+            </details>
+            <input id="neteaseQuery" type="search" autocomplete="off" hidden>
+            <button type="button" id="neteaseSearch" hidden>搜索网易云</button>
+          </section>
+        </details>
         <details class="panel control-disclosure apk-only-panel" id="apkSyncPanel" hidden>
           <summary><span class="disclosure-title"><strong>本机同步</strong><small>APK 离线歌曲管理</small></span></summary>
           <div class="disclosure-content">
@@ -151,9 +260,76 @@
             <p class="status-line" id="apkSyncStatus">已同步的歌曲可离线播放。</p>
           </div>
         </details>
+        <details class="panel settings-disclosure">
+          <summary>AI 服务设置</summary>
+          <div class="section-heading">
+            <h2>生成服务</h2>
+          </div>
+          <form id="aiSettingsForm">
+          <label class="field">
+            <span>OpenAI 兼容 Base URL</span>
+            <input id="baseUrlInput" type="url" placeholder="https://api.openai.com/v1">
+          </label>
+          <label class="field">
+            <span>API Key</span>
+            <input id="apiKeyInput" type="password" placeholder="留空则不修改已保存 Key">
+          </label>
+          <label class="field">
+            <span>模型</span>
+            <input id="modelInput" type="text" placeholder="deepseek-v4-pro">
+          </label>
+          <p class="status-line" id="aiSettingsStatus" aria-live="polite">正在读取接口状态...</p>
+          <div class="button-row">
+            <button type="button" id="saveApiSettings">保存接口设置</button>
+            <button type="button" id="testApiSettings">测试连接</button>
+          </div>
+          </form>
+        </details>
+        <details class="search-fold jobs-disclosure"><summary>生成任务</summary><div class="disclosure-content"><div class="section-heading"><h3>任务列表</h3><button type="button" id="refreshJobs" class="plain-button">刷新</button></div><div class="job-list" id="jobList"></div></div></details>
+      </div>
+      <footer class="settings-footer"><strong>UtaPractice</strong><span>你的音乐，你的节奏。</span></footer>
+    </section>
+    <section class="player-view" id="playerView" aria-label="正在播放" data-stage="record" hidden>
+      <header class="player-header">
+        <button type="button" id="playerBack" class="icon-button" aria-label="收起播放器" ><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-back"></use></svg></button>
+        <div class="player-heading"><strong id="playerTitle">还没有选择歌曲</strong><span id="playerArtist">从我的音乐开始</span></div>
+        <button type="button" id="playerMore" class="icon-button" aria-label="歌曲更多操作" ><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-more"></use></svg></button>
+      </header>
+      <div class="player-stage" id="playerStage">
+        <button type="button" class="record-stage" id="recordStage" aria-label="切换到歌词">
+          <span class="record-halo"><span class="vinyl player-vinyl"><span class="vinyl-label"></span></span></span>
+          <span class="record-copy"><strong id="recordTitle">还没有选择歌曲</strong><span id="recordArtist">从我的音乐开始</span></span>
+        </button>
+        <div class="lyrics-stage" id="lyricsStage" hidden><div class="lyrics align-center" id="lyrics" aria-label="同步歌词"></div><button type="button" id="resumeLyrics" class="resume-lyrics" hidden><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-lyrics"></use></svg>回到当前歌词</button></div>
+        <div class="empty-state player-empty" id="emptyState" hidden><strong>让音乐开始吧</strong><span>从我的音乐中选择一首歌。</span><button type="button" data-page="library">前往我的音乐</button></div>
+      </div>
+      <div class="player-stage-tabs" id="playerStageTabs" role="tablist" aria-label="播放器视图"><button type="button" data-stage="record" role="tab" aria-selected="true" class="active" aria-controls="recordStage">唱片</button><button type="button" data-stage="lyrics" role="tab" aria-selected="false" tabindex="-1" aria-controls="lyricsStage">歌词</button></div>
+      <div class="practice-header" id="practiceHeader" hidden><strong id="practiceSongTitle" class="sr-only"></strong><span id="practiceSongStatus" role="status" aria-live="polite"></span></div>
+      <div class="floating-controls" id="floatingControls" hidden>
+        <div class="practice-tools">
+          <div class="practice-tool"><button type="button" id="markLearned" class="tool-button" aria-label="标记已学会" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"></use></svg></button><span>已学会</span></div>
+          <div class="practice-tool"><button type="button" class="tool-button" id="mobileABButton" aria-label="设置 A-B 循环" aria-describedby="abHint">A-B</button><span>A-B 循环</span></div>
+          <div class="practice-tool"><button type="button" class="tool-button" id="speedButton" aria-label="调整播放速度">1.0×</button><span>播放速度</span></div>
+          <div class="practice-tool"><button type="button" id="openPracticeSettings" class="tool-button" aria-label="练习设置" ><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-sliders"></use></svg></button><span>练习设置</span></div>
         </div>
-
-        <div class="side-page" data-page-panel="library">
+        <div class="ab-hint" id="abHint">点一次设 A，再点设 B；长按可清除。</div>
+        <div class="player-timeline"><label class="sr-only" for="playerTimeline">播放进度</label><input id="playerTimeline" type="range" min="0" max="1000" step="1" value="0" disabled><div class="timeline-times"><span id="currentTime">0:00</span><span id="totalTime">--:--</span></div></div>
+        <div class="player-transport" id="playerTransport"><button type="button" id="playMode" class="icon-button" aria-label="切换播放模式" ><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-repeat"></use></svg></button><button type="button" id="prevTrack" class="icon-button" aria-label="上一首" ><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-previous"></use></svg></button><button type="button" id="playButton" class="main-play" aria-label="播放" ><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-play"></use></svg></button><button type="button" id="nextTrack" class="icon-button" aria-label="下一首" ><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-next"></use></svg></button><button type="button" id="openQueue" class="icon-button" aria-label="播放队列" ><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-queue"></use></svg></button></div>
+      </div>
+      <div class="controls" id="controls" hidden><audio id="audio" preload="metadata"></audio></div>
+    </section>
+  </main>
+  <div class="mini-player" id="miniPlayer" hidden>
+    <button type="button" id="miniOpen" class="mini-open" aria-label="展开播放器"><span class="vinyl mini-vinyl" aria-hidden="true"><span class="vinyl-label"></span></span><span class="mini-copy"><strong id="miniTitle">还没有选择歌曲</strong><span id="miniArtist">从我的音乐开始</span></span></button>
+    <button type="button" id="miniPlay" class="mini-play" aria-label="播放" ><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-play"></use></svg></button><button type="button" id="miniQueue" class="icon-button" aria-label="播放队列" ><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-queue"></use></svg></button>
+    <div class="mini-progress-track" aria-hidden="true"><span id="miniProgress"></span></div>
+  </div>
+  <nav class="bottom-nav" id="bottomNav" aria-label="主导航"><button type="button" class="active" data-page="library" aria-current="page"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-music"></use></svg><span>我的音乐</span></button><button type="button" data-page="search"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"></use></svg><span>找歌</span></button><button type="button" data-page="settings"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-settings"></use></svg><span>设置</span></button></nav>
+  <aside class="sidebar legacy-compatibility" hidden aria-hidden="true"><nav class="side-nav"><button type="button" data-page="practice">练歌</button><button type="button" data-page="library">歌库</button><button type="button" data-page="search">找歌</button></nav><div class="side-page" data-page-panel="practice"></div><div class="side-page" data-page-panel="library"></div><div class="side-page" data-page-panel="search"></div><div id="filterGroup"><button type="button" data-filter="all">全部</button><button type="button" data-filter="learned">已学会</button><button type="button" data-filter="unlearned">练习中</button></div><select id="songSelect" aria-label="选择歌曲"></select><button type="button" id="openSidebar">打开</button><button type="button" id="closeSidebar">关闭</button><div id="sidebarBackdrop"></div></aside>
+</div>
+<dialog id="queueDialog" class="bottom-sheet queue-sheet" aria-labelledby="queueDialogTitle"><div class="sheet-handle" aria-hidden="true"></div><header class="sheet-header"><h2 id="queueDialogTitle">播放队列 <span id="queueCount">0 首</span></h2><button type="button" id="closeQueue" class="icon-button" aria-label="关闭" ><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-close"></use></svg></button></header><div class="queue-list" id="queueList"></div></dialog>
+<dialog id="songMenuDialog" class="bottom-sheet song-menu-sheet" aria-labelledby="songMenuTitle"><div class="sheet-handle" aria-hidden="true"></div><header class="sheet-header"><h2 id="songMenuTitle">歌曲操作 </h2><button type="button" id="closeSongMenu" class="icon-button" aria-label="关闭" ><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-close"></use></svg></button></header><div class="song-menu-actions"><button type="button" id="menuPlayNext"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-list-plus"></use></svg>下一首播放</button><button type="button" id="menuPractice"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-play"></use></svg>开始练习</button><button type="button" id="menuEdit"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-lyrics"></use></svg>编辑歌词</button><button type="button" id="menuAnnotate"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-lyrics"></use></svg>本地注音</button><button type="button" id="menuRename"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-edit"></use></svg>重命名</button><button type="button" id="menuArchive" class="danger"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-archive"></use></svg>归档歌曲</button></div></dialog>
+<dialog id="importDialog" class="bottom-sheet" aria-labelledby="importDialogTitle"><div class="sheet-handle" aria-hidden="true"></div><header class="sheet-header"><h2 id="importDialogTitle">导入音乐 </h2><button type="button" id="closeImport" class="icon-button" aria-label="关闭" ><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-close"></use></svg></button></header><div class="sheet-content">
         <section class="panel">
           <h2>导入内容</h2>
           <div class="library-add-row">
@@ -215,304 +391,72 @@
           <button type="button" id="saveLyricsText" class="wide-button">保存输入歌词</button>
           <p class="status-line upload-status" id="lyricsTextStatus">可粘贴 LRC 或 JSON 歌词</p>
         </section>
-        </div>
-
-        <div class="side-page" data-page-panel="search">
-        <details class="panel settings-disclosure">
-          <summary>AI 服务设置</summary>
-          <div class="section-heading">
-            <h2>生成服务</h2>
-          </div>
-          <form id="aiSettingsForm">
-          <label class="field">
-            <span>OpenAI 兼容 Base URL</span>
-            <input id="baseUrlInput" type="url" placeholder="https://api.openai.com/v1">
-          </label>
-          <label class="field">
-            <span>API Key</span>
-            <input id="apiKeyInput" type="password" placeholder="留空则不修改已保存 Key">
-          </label>
-          <label class="field">
-            <span>模型</span>
-            <input id="modelInput" type="text" placeholder="deepseek-v4-pro">
-          </label>
-          <p class="status-line" id="aiSettingsStatus" aria-live="polite">正在读取接口状态...</p>
-          <div class="button-row">
-            <button type="button" id="saveApiSettings">保存接口设置</button>
-            <button type="button" id="testApiSettings">测试连接</button>
-          </div>
-          </form>
-        </details>
-
-        <section class="panel">
-          <div class="section-heading">
-            <h2>任务列表</h2>
-            <button type="button" id="refreshJobs" class="plain-button">刷新</button>
-          </div>
-          <div class="job-list" id="jobList"></div>
-        </section>
-        </div>
-      </div>
-    </aside>
-
-    <main class="player">
-      <button class="sidebar-toggle mobile-only" id="openSidebar" type="button" aria-label="打开侧栏">☰</button>
-
-      <section class="player-view" id="playerView">
-        <header class="practice-header" id="practiceHeader" hidden>
-          <div>
-            <span>正在练习</span>
-            <strong id="practiceSongTitle"></strong>
-          </div>
-          <span id="practiceSongStatus"></span>
-        </header>
-        <div class="empty-state" id="emptyState">
-          <strong>选择一首歌，开始练习</strong>
-          <span>可从左侧选择已有歌曲，或前往歌库导入内容。</span>
-        </div>
-        <div class="lyrics align-center" id="lyrics"></div>
-        <div class="controls" id="controls" hidden>
-          <div class="ab-controls">
-            <button type="button" id="setAButton">设 A</button>
-            <button type="button" id="setBButton">设 B</button>
-            <button type="button" id="clearABButton">清除 A-B</button>
-            <span id="abStatus">A-B 未设置</span>
-          </div>
-          <audio id="audio" controls preload="metadata"></audio>
-        </div>
-        <div class="floating-controls" id="floatingControls" hidden>
-          <div class="ab-hint" id="abHint">点一次设 A，再点设 B；已循环时再点会重新设 A。</div>
-          <button type="button" id="mobileABButton" aria-describedby="abHint">A-B</button>
-          <button type="button" id="speedButton">1.0x</button>
-          <button type="button" id="playButton">▶</button>
-        </div>
-      </section>
-
-      <section class="library-view" id="libraryView" hidden>
-        <div class="workspace-header library-workspace-header">
-          <div>
-            <p class="meta-line">歌库</p>
-            <h2>全部歌曲</h2>
-            <p class="status-line" id="libraryViewStatus">选择歌曲进入练习；也可以编辑、重命名或归档。</p>
-          </div>
-          <label class="library-search">
-            <span class="sr-only">搜索歌库</span>
-            <input id="librarySearchInput" type="search" autocomplete="off" placeholder="搜索歌名">
-          </label>
-        </div>
-        <div class="library-list" id="libraryList"></div>
-      </section>
-
-      <section class="search-view" id="searchView" hidden>
-        <div class="workspace-header search-workspace-header">
-          <div>
-            <p class="meta-line">歌词制作</p>
-            <h2>搜索并生成注音歌词</h2>
-            <p class="meta-line" id="workspaceEditorSong"></p>
-          </div>
-          <p class="status-line" id="workspaceStatus" aria-live="polite">搜索歌曲，选择合适的歌词版本，确认后生成注音歌词。</p>
-        </div>
-
-        <section class="workspace-section search-panel">
-          <div class="step-heading">
-            <span>♪</span>
+        </div></dialog>
+<dialog id="practiceSettingsDialog" class="bottom-sheet" aria-labelledby="practiceSettingsTitle"><div class="sheet-handle" aria-hidden="true"></div><header class="sheet-header"><h2 id="practiceSettingsTitle">练习设置 </h2><button type="button" id="closePracticeSettings" class="icon-button" aria-label="关闭" ><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-close"></use></svg></button></header><div class="sheet-content"><section class="panel song-panel" id="songPanel" hidden>
+          <div class="panel-heading song-panel-heading">
             <div>
-              <h2>选择歌曲和歌词版本</h2>
-              <p class="meta-line">搜索结果不会自动写入歌库，确认下载或生成后才会保存。</p>
+
+              <h3 id="songTitle"></h3>
             </div>
+            <span class="song-status-dot" aria-hidden="true"></span>
           </div>
-          <div class="search-input-row">
-            <label class="field">
-              <span>歌名、歌手或关键词</span>
-              <input id="workspaceSongName" type="text" autocomplete="off">
-            </label>
-            <label class="field">
-              <span>歌词来源</span>
-              <select id="workspaceProvider">
-                <option value="netease" selected>网易云</option>
-                <option value="aggregate">聚合来源</option>
-                <option value="qq">QQ 音乐</option>
-                <option value="kugou">酷狗</option>
-                <option value="lrclib">LRCLIB</option>
-              </select>
-            </label>
-            <button type="button" id="searchLyrics" class="button-primary search-go-button">搜索</button>
+          <p class="meta-line" id="songAvailability"></p>
+          <div class="song-actions">
+            <button type="button" id="editLyrics" class="wide-button">编辑歌词</button>
           </div>
-          <details class="search-fold search-advanced">
-            <summary>高级选项（歌手 / 专辑）</summary>
-            <div class="workspace-grid">
-              <label class="field">
-                <span>歌手</span>
-                <input id="workspaceArtist" type="text" autocomplete="off">
-              </label>
-              <label class="field">
-                <span>专辑</span>
-                <input id="workspaceAlbum" type="text" autocomplete="off">
-              </label>
+          <details class="control-disclosure" id="keyField" hidden>
+            <summary>
+              <span class="disclosure-title"><strong>升降调</strong><small>实时调整播放音高</small></span>
+              <output id="keySummaryValue">0</output>
+            </summary>
+            <div class="disclosure-content">
+              <input id="keySlider" type="range" min="-12" max="12" value="0" aria-label="实时升降调">
+              <div class="range-scale" aria-hidden="true"><span>-12</span><span>原调</span><span>+12</span></div>
+              <output id="keyOutput">0</output>
+              <div class="button-row">
+                <button type="button" id="saveKey">设为默认 Key</button>
+                <button type="button" id="resetKey">还原原 Key</button>
+              </div>
             </div>
           </details>
-          <p class="status-line" id="searchLyricsStatus" aria-live="polite">输入关键词后搜索。</p>
+        </section><section class="panel song-panel" id="settingsPanel" hidden>
 
-          <div class="search-results-grid">
-            <article class="results-pane">
-              <div class="section-heading">
-                <h3>歌词来源</h3>
-                <span class="meta-line" id="searchSummary">暂无结果</span>
-              </div>
-              <div class="search-results" id="searchResults"><p class="empty-copy">搜索后在这里选择歌词版本</p></div>
-            </article>
-            <article class="results-pane">
-              <div class="section-heading">
-                <h3>网易云歌曲</h3>
-                <span class="meta-line" id="neteaseResultStatus">随搜索显示</span>
-              </div>
-              <div class="netease-results" id="neteaseResults"><p class="empty-copy">搜索后在这里选择要下载的歌曲</p></div>
-            </article>
-          </div>
-
-          <div class="netease-download-options">
+          <div class="setting-group">
+            <p class="setting-group-title">歌词呈现</p>
             <label class="field">
-              <span>下载音质</span>
-              <select id="neteaseQuality">
-                <option value="exhigh" selected>极高 / 320 kbps</option>
-                <option value="lossless">无损</option>
-                <option value="hires">Hi-Res</option>
+              <span>显示模式</span>
+              <select id="displayMode">
+                <option value="both">原文 + 译文</option>
+                <option value="original_roman">原文 + 罗马音</option>
+                <option value="original">仅原文</option>
               </select>
             </label>
             <label class="check-row">
-              <input id="neteaseDownloadWithAi" type="checkbox">
-              <span>下载后生成注音歌词</span>
+              <input id="rubyToggle" type="checkbox" checked>
+              <span>显示假名标注</span>
             </label>
-            <button type="button" id="neteaseDownload" class="button-primary wide-button" disabled>下载选中歌曲</button>
-          </div>
-
-          <details class="search-fold netease-playlist-fold">
-            <summary>批量导入网易云歌单</summary>
-            <div class="netease-playlist-form">
-              <label class="field">
-                <span>歌单链接或 ID</span>
-                <input id="neteasePlaylistInput" type="text" autocomplete="off" placeholder="https://music.163.com/playlist?id=...">
-              </label>
-              <div class="button-row">
-                <button type="button" id="neteasePlaylistPreview">预览歌单</button>
-                <button type="button" id="neteasePlaylistImport" class="button-primary" disabled>开始批量导入</button>
-              </div>
-              <p class="meta-line">沿用上方音质设置；每首自动下载音频并合并原文、翻译和罗马音歌词。AI 注音可在歌词制作中逐首生成。</p>
-              <p class="status-line" id="neteasePlaylistStatus" aria-live="polite">输入歌单链接或 ID 后预览。</p>
-              <div id="neteasePlaylistTracks" class="netease-playlist-tracks" hidden></div>
-              <div id="neteasePlaylistProgress" hidden>
-                <progress id="neteasePlaylistProgressBar" max="1" value="0" aria-label="歌单导入进度"></progress>
-                <p class="status-line" id="neteasePlaylistProgressText" aria-live="polite"></p>
-                <div id="neteasePlaylistResults" class="netease-playlist-results"></div>
+            <div class="field">
+              <span>歌词对齐</span>
+              <div class="segmented" id="alignGroup">
+                <button type="button" data-align="left">居左</button>
+                <button type="button" class="active" data-align="center">居中</button>
+                <button type="button" data-align="right">居右</button>
               </div>
             </div>
-          </details>
-        </section>
-
-        <details class="search-fold netease-panel-fold">
-          <summary>网易云账号与连接</summary>
-          <section class="netease-panel" id="neteasePanel">
-            <p class="status-line" id="neteaseStatus">正在检查网易云登录状态...</p>
-            <div class="button-row">
-              <button type="button" id="neteaseLogin">扫码登录</button>
-              <button type="button" id="neteaseLogout" hidden>退出网易云</button>
-            </div>
-            <div class="netease-qr" id="neteaseQrWrap" hidden>
-              <img id="neteaseQrImage" alt="网易云登录二维码">
-              <p class="status-line" id="neteaseQrMessage">等待扫码...</p>
-            </div>
-            <details class="netease-noscan" id="neteaseNoScanWrap">
-              <summary>免扫码登录（手机验证码 / 粘贴 Cookie）</summary>
-              <p class="status-line" id="neteaseNoScanStatus"></p>
-              <label class="field">
-                <span>手机号（验证码登录）</span>
-                <div class="netease-phone-row">
-                  <input id="neteaseCountryCode" type="tel" value="86" inputmode="numeric" aria-label="国家区号">
-                  <input id="neteasePhone" type="tel" inputmode="numeric" autocomplete="tel" placeholder="手机号">
-                </div>
-              </label>
-              <label class="field">
-                <span>短信验证码</span>
-                <div class="netease-phone-row">
-                  <input id="neteaseCaptcha" type="text" inputmode="numeric" autocomplete="one-time-code" placeholder="6 位验证码">
-                  <button type="button" id="neteaseSendCaptcha" class="wide-button">发送验证码</button>
-                </div>
-              </label>
-              <div class="button-row">
-                <button type="button" id="neteaseCaptchaLogin" class="wide-button">验证码登录</button>
-              </div>
-              <label class="field">
-                <span>粘贴 Cookie 登录（官方网页登录后复制）</span>
-                <textarea id="neteaseCookieInput" rows="3" placeholder="MUSIC_U=xxx; __csrf=xxx; ..."></textarea>
-              </label>
-              <div class="button-row">
-                <button type="button" id="neteaseCookieLogin" class="wide-button">保存 Cookie 登录</button>
-              </div>
-            </details>
-            <details class="netease-connection">
-              <summary>连接设置</summary>
-              <label class="field">
-                <span>网易云桥接地址</span>
-                <input id="neteaseBridgeUrl" type="url" placeholder="http://your-server.local:8503">
-              </label>
-              <button type="button" id="neteaseSaveBridge" class="wide-button">保存并重连</button>
-            </details>
-            <input id="neteaseQuery" type="search" autocomplete="off" hidden>
-            <button type="button" id="neteaseSearch" hidden>搜索网易云</button>
-          </section>
-        </details>
-
-        <section class="workspace-section workspace-step">
-          <div class="step-heading">
-            <span>1</span>
-            <div>
-              <h2>校对歌词素材</h2>
-              <p class="meta-line">生成前可调整原文、翻译和读音；完成后会直接更新这首歌的歌词。</p>
-            </div>
           </div>
-          <div class="source-editor-grid">
-            <article>
-              <h3>原文 LRC</h3>
-              <textarea id="workspaceOriginalLrc" class="source-textarea" spellcheck="false" placeholder="该版本没有原文 LRC"></textarea>
-            </article>
-            <article>
-              <h3>翻译 LRC</h3>
-              <textarea id="workspaceTranslationLrc" class="source-textarea" spellcheck="false" placeholder="该版本没有译文"></textarea>
-            </article>
-            <article>
-              <h3>读音 / 罗马音 LRC</h3>
-              <textarea id="workspaceRomanLrc" class="source-textarea" spellcheck="false" placeholder="该版本没有罗马音/读音"></textarea>
-            </article>
+          <div class="setting-group">
+            <p class="setting-group-title">学习记录</p>
+            <label class="field">
+              <span>备注</span>
+              <input id="rangeInput" type="text" autocomplete="off">
+            </label>
+            <label class="check-row">
+              <input id="learnedInput" type="checkbox">
+              <span>标记为已学会</span>
+            </label>
           </div>
-          <div class="step-actions">
-            <button type="button" id="saveWorkspace">保存草稿</button>
-            <button type="button" id="realignWorkspace">重新对齐时间轴</button>
-            <button type="button" id="generateWorkspaceRuby" class="button-primary">生成并应用</button>
-          </div>
-        </section>
-
-        <section class="workspace-section workspace-step">
-          <div class="step-heading">
-            <span>2</span>
-            <div>
-              <h2>查看生成结果</h2>
-              <p class="meta-line">任务完成后播放器会自动使用最新歌词。</p>
-            </div>
-          </div>
-          <div class="section-heading">
-            <h3>生成结果预览</h3>
-            <span class="meta-line" id="generatedSummary">尚未生成</span>
-          </div>
-          <div class="step-actions">
-            <button type="button" id="previewGenerated">刷新结果预览</button>
-          </div>
-          <div class="generated-preview" id="generatedPreviewBox"></div>
-        </section>
-      </section>
-    </main>
-  </div>
-
-  <dialog id="lyricsDialog" aria-labelledby="lyricsDialogTitle">
+        </section><section class="setting-group"><h3>区间循环</h3><p class="meta-line" id="abStatus">A-B 未设置</p><div class="button-row"><button type="button" id="setAButton">设 A 点</button><button type="button" id="setBButton">设 B 点</button><button type="button" id="clearABButton">清除 A-B</button></div></section></div></dialog>
+<dialog class="bottom-sheet" id="lyricsDialog" aria-labelledby="lyricsDialogTitle">
     <form method="dialog" class="dialog-card">
       <h2 id="lyricsDialogTitle">编辑歌词 JSON</h2>
       <textarea id="lyricsEditor" spellcheck="false"></textarea>
@@ -523,8 +467,7 @@
       </div>
     </form>
   </dialog>
-
-  <dialog id="renameDialog" aria-labelledby="renameDialogTitle">
+<dialog class="bottom-sheet" id="renameDialog" aria-labelledby="renameDialogTitle">
     <form method="dialog" class="dialog-card" id="renameForm">
       <h2 id="renameDialogTitle">重命名歌曲</h2>
       <label class="field">
@@ -538,8 +481,7 @@
       </div>
     </form>
   </dialog>
-
-  <dialog id="confirmDialog" aria-labelledby="confirmDialogTitle">
+<dialog class="bottom-sheet" id="confirmDialog" aria-labelledby="confirmDialogTitle">
     <form method="dialog" class="dialog-card compact-dialog">
       <h2 id="confirmDialogTitle">确认操作</h2>
       <p id="confirmDialogMessage"></p>
@@ -549,9 +491,13 @@
       </div>
     </form>
   </dialog>
-
-  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
-  <script src="/web_static/app.js"></script>
-  <script src="/web_static/netease.js"></script>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+<script src="/web_static/player-core.js"></script>
+<script src="/web_static/vendor/wanakana.min.js"></script>
+<script src="/web_static/lyrics-ruby.js"></script>
+<script src="/web_static/app.js"></script>
+<script src="/web_static/lyrics-ui.js"></script>
+<script src="/web_static/player-ui.js"></script>
+<script src="/web_static/netease.js"></script>
 </body>
 </html>

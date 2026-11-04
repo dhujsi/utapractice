@@ -10,8 +10,8 @@ android {
         applicationId "com.utapractice.app"
         minSdk 24
         targetSdk 34
-        versionCode 9
-        versionName "0.1.8"
+        versionCode 10
+        versionName "0.2.0"
     }
 
     sourceSets {
@@ -28,7 +28,7 @@ tasks.register("syncWebAppAssets", Copy) {
     }
     from("../../web_static") {
         into "web_static"
-        include "app.css", "netease.css", "app.js", "netease.js", "manifest.webmanifest"
+        include "*.css", "*.js", "*.webmanifest", "*.svg", "vendor/*.js", "vendor/*.LICENSE"
     }
 }
 

@@ -6,12 +6,15 @@ const androidMain = readFileSync("android/app/src/main/java/com/utapractice/app/
 const androidManifest = readFileSync("android/app/src/main/AndroidManifest.xml", "utf8");
 const androidBuildGradle = readFileSync("android/app/build.gradle", "utf8");
 const appJs = readFileSync("web_static/app.js", "utf8");
+const playerUiJs = readFileSync("web_static/player-ui.js", "utf8");
 const appCss = readFileSync("web_static/app.css", "utf8");
 const indexHtml = readFileSync("templates/index.html", "utf8");
 const webApp = readFileSync("web_app.py", "utf8");
 const neteaseJs = readFileSync("web_static/netease.js", "utf8");
 const neteaseBridge = readFileSync("netease_bridge.py", "utf8");
 const dockerCompose = readFileSync("docker-compose.yml", "utf8");
+const packageJson = JSON.parse(readFileSync("package.json", "utf8"));
+const manifest = JSON.parse(readFileSync("web_static/manifest.webmanifest", "utf8"));
 
 test("APK local audio responses implement HTTP Range semantics", () => {
   assert.match(androidMain, /getRequestHeaders\(\)\.get\("Range"\)/);
@@ -83,43 +86,12 @@ test("lyric click seeks after audio metadata is ready", () => {
   assert.doesNotMatch(appJs, /els\.audio\.currentTime = Number\(line\.time \|\| 0\);\n\s*els\.audio\.play/);
 });
 
-test("loading a new song resets player position and cancels stale audio callbacks", () => {
-  const seekFunction = appJs.match(/function seekAudioTo\(time, \{ play = false \} = \{\}\) \{[\s\S]*?\n\}/)?.[0] || "";
-  assert.match(appJs, /let audioSourceToken = 0;/);
-  assert.match(appJs, /function resetAudioElement\(\) \{[\s\S]*audioSourceToken \+= 1;[\s\S]*els\.audio\.pause\(\);[\s\S]*els\.audio\.removeAttribute\("src"\);[\s\S]*els\.audio\.load\(\);/);
-  assert.match(seekFunction, /const token = audioSourceToken;/);
-  assert.match(seekFunction, /if \(token !== audioSourceToken\) return;/);
-  assert.match(appJs, /function syncAudioSource\(\{ preserveTime = true \} = \{\}\) \{/);
-  assert.match(appJs, /const currentTime = preserveTime \? els\.audio\.currentTime \|\| 0 : 0;/);
-  assert.match(appJs, /const token = \+\+audioSourceToken;/);
-  assert.match(appJs, /if \(token !== audioSourceToken\) return;/);
-  assert.match(appJs, /resetAudioElement\(\);\n\s*resetAB\(\);\n\s*if \(canPlay\) syncAudioSource\(\{ preserveTime: false \}\);/);
-});
-
-test("player reports media playback failures instead of silently swallowing them", () => {
-  assert.match(appJs, /function reportAudioPlaybackError\(error\)/);
-  assert.match(appJs, /function playCurrentAudio\(\)/);
-  assert.match(appJs, /els\.audio\.play\(\)\.catch\(reportAudioPlaybackError\)/);
-  assert.match(appJs, /els\.audio\.addEventListener\("error", \(\) => \{[\s\S]*reportAudioPlaybackError\(\);[\s\S]*\}\);/);
-  assert.match(appJs, /if \(els\.audio\.paused\) playCurrentAudio\(\);/);
-});
-
-test("mobile sidebar swipe is implemented in the shared web UI", () => {
-  assert.match(appJs, /document\.addEventListener\("touchstart", onSidebarSwipeStart/);
-  assert.match(appJs, /document\.addEventListener\("touchmove", onSidebarSwipeMove/);
-  assert.match(appJs, /document\.addEventListener\("touchend", onSidebarSwipeEnd/);
-  assert.match(appJs, /EDGE_SWIPE_WIDTH/);
-});
-
-test("mobile sidebar swipe can start on generator form controls", () => {
-  const ignoreFunction = appJs.match(/function shouldIgnoreSidebarSwipe\(target\) \{[\s\S]*?\n\}/)?.[0] || "";
-  assert.ok(ignoreFunction);
-  assert.doesNotMatch(ignoreFunction, /button|input|textarea|select/);
-});
-
-test("web safe-area spacing is only enabled inside the APK shell", () => {
-  assert.match(appCss, /--safe-top:\s*0px/);
-  assert.match(appCss, /:root\.android-shell\s*\{[\s\S]*--safe-top:\s*env\(safe-area-inset-top,\s*0px\)/);
+// Playback races/errors are executed in audio_behavior.test.js; navigation and
+// responsive layout are exercised against the real DOM by test-player-browser.cjs.
+test("shared page opts into safe areas in web and APK shells", () => {
+  assert.match(indexHtml, /name="viewport"[^>]*viewport-fit=cover/);
+  assert.match(appCss, /env\(safe-area-inset-top\b/);
+  assert.match(appCss, /env\(safe-area-inset-bottom\b/);
   assert.match(appJs, /document\.documentElement\.classList\.add\("android-shell"\)/);
 });
 
@@ -170,28 +142,8 @@ test("lyrics upload and typed lyrics can attach to an audio-only song", () => {
   assert.match(appJs, /renderLyricsTargetOptions/);
 });
 
-test("mobile sidebar stays open when switching side pages", () => {
-  const setPageFunction = appJs.match(/function setPage\(page\) \{[\s\S]*?\n\}/)?.[0] || "";
-  assert.ok(setPageFunction);
-  assert.doesNotMatch(setPageFunction, /classList\.remove\("open"\)/);
-  assert.match(appJs, /function closeSidebarOnMobile\(\)/);
-  assert.match(appJs, /function renderLibraryList\(\)/);
-  assert.match(appJs, /setPage\("practice"\);\n\s*closeSidebarOnMobile\(\)/);
-});
-
-test("mobile sidebar uses a backdrop so player controls do not receive outside taps", () => {
-  assert.match(indexHtml, /id="sidebarBackdrop"/);
-  assert.match(appJs, /sidebarBackdrop: document\.getElementById\("sidebarBackdrop"\)/);
-  assert.match(appJs, /function openSidebarOnMobile\(\)/);
-  assert.match(appJs, /function closeSidebar\(\)/);
-  assert.match(appJs, /els\.appShell\.classList\.toggle\("sidebar-open"/);
-  assert.match(appJs, /els\.sidebarBackdrop\.addEventListener\("click", closeSidebar\)/);
-  assert.match(appCss, /\.sidebar-backdrop/);
-  assert.match(appCss, /\.app-shell\.sidebar-open \.sidebar-backdrop/);
-});
-
 test("toast and touch button feedback do not block immediate follow-up taps", () => {
-  const toastCss = appCss.match(/\.toast\s*\{[\s\S]*?\n\}/)?.[0] || "";
+  const toastCss = appCss.match(/\.toast\s*\{[^}]*\}/)?.[0] || "";
   assert.match(toastCss, /pointer-events:\s*none/);
   assert.match(appCss, /@media \(hover: hover\) and \(pointer: fine\)/);
   assert.match(appCss, /button:disabled/);
@@ -199,6 +151,31 @@ test("toast and touch button feedback do not block immediate follow-up taps", ()
 
 test("main web page has exactly one shared audio element", () => {
   assert.equal((indexHtml.match(/id="audio"/g) || []).length, 1);
+});
+
+test("web and APK load the shared player modules with their dependencies packaged", () => {
+  const scripts = [...indexHtml.matchAll(/<script\b[^>]*src="([^"]+)"/g)].map((match) => match[1]);
+  const coreIndex = scripts.indexOf('/web_static/player-core.js');
+  const appIndex = scripts.indexOf('/web_static/app.js');
+  const uiIndex = scripts.indexOf('/web_static/player-ui.js');
+  assert.ok(coreIndex >= 0 && coreIndex < appIndex && appIndex < uiIndex,
+    'queue policy and shared workflows must load before the mobile shell');
+  assert.ok(scripts.indexOf('/web_static/netease.js') > appIndex);
+
+  const assetBlock = androidBuildGradle.match(/from\("\.\.\/\.\.\/web_static"\)\s*\{([^}]+)\}/)?.[1] || '';
+  const includes = [...assetBlock.matchAll(/"([^"\n]+)"/g)].map((match) => match[1]);
+  const packaged = (file) => includes.some((pattern) => pattern === file
+    || (pattern.startsWith('*.') && file.endsWith(pattern.slice(1))));
+  const resources = new Set([
+    ...[...indexHtml.matchAll(/(?:src|href)="\/web_static\/([^"?#]+)(?:[?#][^"]*)?"/g)].map((match) => match[1]),
+    ...manifest.icons.map((icon) => icon.src.replace(/^\/web_static\//, '')),
+  ]);
+  for (const file of resources) {
+    assert.ok(packaged(file), `${file} is referenced by the shared page but missing from APK asset rules`);
+    assert.ok(readFileSync(`web_static/${file}`).length, `${file} must exist and contain data`);
+  }
+  assert.match(androidBuildGradle, /include\s+"index\.html"/);
+  assert.match(androidBuildGradle, /preBuild\.dependsOn\("syncWebAppAssets"\)/);
 });
 
 test("lyrics display has a separate ruby toggle and no translation-only mode", () => {
@@ -350,9 +327,8 @@ test("web lyric search uses resilient provider calls instead of hanging on slow 
   assert.match(webApp, /executor\.shutdown\(wait=False, cancel_futures=True\)/);
 });
 
-test("lyrics and audio library mutations reload the affected song before playback continues", () => {
+test("lyrics and audio import APIs use the shared library refresh workflow", () => {
   assert.match(appJs, /async function refreshSongsAfterLibraryMutation\(affectedName = ""\)/);
-  assert.match(appJs, /await loadSong\(reloadName\)/);
   assert.match(appJs, /refreshSongsAfterLibraryMutation\(result\.song_name \|\| formFields\.target_song \|\| formFields\.song_name\)/);
   assert.match(appJs, /refreshSongsAfterLibraryMutation\(result\.song_name \|\| target_song \|\| song_name\)/);
   assert.match(appJs, /const previousCurrent = state\.current\?\.name \|\| ""/);
@@ -375,7 +351,6 @@ test("web library distinguishes unsupported audio files from playable audio", ()
   assert.match(appJs, /function audioPlayable\(song\)/);
   assert.match(appJs, /song\.has_lyrics && \(!song\.has_audio \|\| !audioPlayable\(song\)\)/);
   assert.match(appJs, /音频格式不支持/);
-  assert.match(appJs, /if \(canPlay\) syncAudioSource\(\{ preserveTime: false \}\)/);
 });
 
 test("APK sync refreshes stale unplayable local audio state from the server", () => {
@@ -405,12 +380,13 @@ test("APK sync uses a versioned manifest and defers audio until playback", () =>
   assert.match(appJs, /UtaPracticeAndroid\.ensureAudio/);
 });
 
-test("APK sync completion reloads the current song and exposes a bumped build", () => {
+test("APK sync completion refreshes the current song and the build matches the web release", () => {
   assert.match(appJs, /if \(detail\.channel === "sync" && detail\.status === "done"\) \{[\s\S]*refreshSongsAfterLibraryMutation\(state\.current\?\.name \|\| ""\)/);
   assert.match(androidMain, /"同步完成，歌库已刷新，可离线使用"/);
   assert.doesNotMatch(androidMain, /刷新歌库后可离线使用/);
-  assert.match(androidBuildGradle, /versionCode 9/);
-  assert.match(androidBuildGradle, /versionName "0\.1\.8"/);
+  assert.ok(Number(androidBuildGradle.match(/versionCode\s+(\d+)/)?.[1]) > 9,
+    'the mobile player release must upgrade existing APK installs');
+  assert.equal(androidBuildGradle.match(/versionName\s+"([^"]+)"/)?.[1], packageJson.version);
 });
 
 test("APK lyric search mirrors all web providers without the optional sync backend", () => {
@@ -494,7 +470,6 @@ test("APK proxies netease bridge calls through Java and derives a default bridge
   assert.match(androidMain, /":8503"/);
   assert.match(androidMain, /neteaseBridgeFetch\(method, pathAndQuery, null\)/);
   assert.doesNotMatch(androidMain, /neteaseBridgeFetch\("GET", pathAndQuery, null\)/);
-  assert.match(androidBuildGradle, /include "app\.css", "netease\.css", "app\.js"/);
   assert.doesNotMatch(androidMain, /handleWorkspacePublishPost/);
   assert.match(androidMain, /detail\.put\("lyrics", generated\)/);
   assert.match(androidMain, /line\.put\("roman", source\.optString\("roman", ""\)\)/);
@@ -511,7 +486,6 @@ test("failed or stopped lyric generation jobs expose a retry action that re-queu
   assert.match(appJs, /job\.status === "failed" \|\| job\.status === "stopped"/);
   assert.match(appJs, /`\/api\/convert-jobs\/\$\{encodeURIComponent\(job\.id\)\}\/retry`/);
   assert.match(appJs, /textContent = "重试"/);
-  assert.match(appCss, /\.job-retry-button/);
 });
 
 test("workspace ruby generation uses larger configurable chunks and fails fast on fatal API errors", () => {
@@ -549,15 +523,16 @@ test("one search queries lyric sources and NetEase songs together on the same pa
   assert.match(neteaseJs, /async function search\(queryOverride\)/);
 });
 
-test("library renders as a searchable list with edit, rename and archive actions", () => {
+test("shared library exposes song actions through its menu and preserves the archive API", () => {
   assert.match(indexHtml, /id="libraryView"/);
   assert.match(indexHtml, /id="libraryList"/);
-  assert.match(appJs, /function renderLibraryList\(\)/);
-  assert.match(appJs, /className = "library-item"/);
-  assert.match(appJs, /editButton\.textContent = "编辑"/);
-  assert.match(appJs, /renameButton\.textContent = "重命名"/);
-  assert.match(appJs, /deleteButton\.textContent = "归档"/);
-  assert.match(appJs, /`\/api\/songs\/\$\{encodeURIComponent\(song\.name\)\}\/delete`/);
+  assert.match(indexHtml, /id="librarySearchInput"/);
+  const menu = indexHtml.match(/<dialog\b[^>]*id="songMenuDialog"[\s\S]*?<\/dialog>/)?.[0] || '';
+  for (const action of ['menuPlayNext', 'menuPractice', 'menuEdit', 'menuRename', 'menuArchive']) {
+    assert.ok(menu.includes(`id="${action}"`), `${action} must remain accessible from the song menu`);
+    assert.ok(playerUiJs.includes(`on("${action}", "click"`), `${action} must be connected to the shared shell`);
+  }
+  assert.match(playerUiJs, /`\/api\/songs\/\$\{encodeURIComponent\(song\.name\)\}\/delete`/);
   assert.doesNotMatch(indexHtml, /id="librarySongSelect"/);
   assert.doesNotMatch(appJs, /libraryLoadSong/);
 });
@@ -571,12 +546,6 @@ test("local import is condensed into add-song and add-lyrics buttons that reveal
   assert.match(appJs, /addSongButton\?\.addEventListener\("click", \(\) => setImportPanel\("audio"\)\)/);
   assert.match(appJs, /addLyricsButton\?\.addEventListener\("click", \(\) => setImportPanel\("lyrics"\)\)/);
   assert.match(appCss, /\.library-add-row/);
-});
-
-test("job list lives in the left sidebar under the search page panel", () => {
-  assert.match(indexHtml, /data-page-panel="search"[\s\S]*id="jobList"/);
-  assert.match(indexHtml, /id="refreshJobs"/);
-  assert.doesNotMatch(indexHtml, /id="lyricsSearchFold"/);
 });
 
 test("lyric source defaults to NetEase and search results stay visible", () => {
@@ -594,13 +563,14 @@ test("searches auto-select the first lyric and NetEase result", () => {
   assert.match(neteaseJs, /function selectNeteaseResult\(index\)/);
 });
 
-test("NetEase download offers optional AI ruby generation that seeds a workspace", () => {
-  assert.match(indexHtml, /id="neteaseDownloadWithAi"/);
-  assert.match(indexHtml, /下载后生成注音歌词/);
+test("NetEase download offers local reading preview without submitting AI jobs", () => {
+  assert.match(indexHtml, /id="neteasePreviewReading"/);
+  assert.match(indexHtml, /下载后预览本地注音/);
   assert.match(neteaseJs, /album: song\.album \|\| ""/);
   assert.doesNotMatch(neteaseJs, /with_lyrics/);
   assert.match(neteaseJs, /\/api\/lyrics-workspace\/\$\{encodeURIComponent\(payload\.song_name\)\}\/from-song/);
-  assert.match(neteaseJs, /"generate_ruby_from_rows"/);
+  assert.match(neteaseJs, /window\.UtaLocalLyrics\.preview\(workspace\)/);
+  assert.doesNotMatch(neteaseJs, /"generate_ruby_from_rows"/);
   assert.match(webApp, /@app\.post\("\/api\/lyrics-workspace\/<path:name>\/from-song"\)/);
   assert.match(webApp, /def api_seed_workspace_from_song\(name\):/);
   assert.match(webApp, /这首歌还没有歌词，无法生成 ruby JSON/);
@@ -627,7 +597,7 @@ test("downloading an existing song compares file info and skips or overwrites in
   assert.match(neteaseBridge, /"overwritten": overwritten/);
   assert.match(neteaseJs, /payload\.skipped\)/);
   assert.match(neteaseJs, /payload\.overwritten\)/);
-  assert.match(neteaseJs, /populateWorkspace\(workspace\)/);
+  assert.match(neteaseJs, /window\.UtaLocalLyrics\.preview\(workspace\)/);
 });
 
 test("NetEase lyrics use one canonical JSON file and direct generation output", () => {
@@ -644,17 +614,19 @@ test("NetEase lyrics use one canonical JSON file and direct generation output", 
   assert.doesNotMatch(appJs, /lyrics-workspace\/.*\/publish/);
 });
 
-test("AI settings sit at the top of the sidebar search panel", () => {
-  assert.match(indexHtml, /data-page-panel="search"[\s\S]*id="baseUrlInput"/);
-  assert.match(indexHtml, /data-page-panel="search"[\s\S]*id="jobList"/);
-  assert.doesNotMatch(indexHtml, /<details class="search-fold">\s*<summary>接口设置<\/summary>/);
+test("settings contains AI, account, sync and generation job entry points", () => {
+  const start = indexHtml.indexOf('id="settingsView"');
+  const end = indexHtml.indexOf('id="playerView"');
+  assert.ok(start >= 0 && end > start);
+  const settings = indexHtml.slice(start, end);
+  for (const id of ['baseUrlInput', 'apiKeyInput', 'modelInput', 'neteasePanel', 'apkSyncPanel', 'jobList', 'refreshJobs']) {
+    assert.ok(settings.includes(`id="${id}"`), `${id} must remain reachable from settings`);
+  }
 });
 
-test("search box, source and button share one row; artist/album fold into advanced options", () => {
+test("shared search keeps keyword and provider controls with advanced artist and album fields", () => {
   assert.match(indexHtml, /class="search-input-row"[\s\S]*id="workspaceSongName"[\s\S]*id="searchLyrics"/);
+  assert.match(indexHtml, /id="workspaceProvider"/);
   assert.match(indexHtml, /search-advanced[\s\S]*id="workspaceArtist"[\s\S]*id="workspaceAlbum"/);
   assert.doesNotMatch(indexHtml, /workspace-grid compact/);
-  assert.match(appCss, /\.search-input-row\s*\{/);
-  assert.match(appCss, /\.search-go-button/);
-  assert.match(appCss, /\.search-results-grid \.search-results,\n  \.search-results-grid \.netease-results/);
 });
