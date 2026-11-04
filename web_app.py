@@ -356,6 +356,11 @@ def read_lyrics(path):
         return parse_lrc(path.read_text(encoding="utf-8-sig"))
     with path.open("r", encoding="utf-8") as f:
         lyrics = json.load(f)
+    if isinstance(lyrics, dict) and lyrics.get("schema_version") == 1:
+        # Canonical documents already passed their write-path validation. The
+        # legacy AI cleanup guesses at translation/credit suffixes and would
+        # silently rewrite intentionally retained lyrics on every read.
+        return lyrics_from_document(lyrics)
     return normalize_converted_lyrics(lyrics_from_document(lyrics))
 
 
@@ -1279,6 +1284,81 @@ def validate_ruby_structure(value):
     except Exception as exc:
         return [f"HTML 解析失败：{exc}"]
     return parser.errors
+
+
+def local_ruby_base_text(value):
+    """Validate local output without sanitizing or normalizing the lyric text.
+
+    Only the deterministic converter's small HTML vocabulary is accepted.
+    Decoding entities once keeps literal markup and whitespace distinguishable
+    from ruby tags, unlike strip_html/lyric_base_key used by the legacy AI path.
+    """
+    if not isinstance(value, str):
+        raise ValueError("original_html 必须是字符串")
+    errors = validate_ruby_structure(value)
+    if errors:
+        raise ValueError(f"注音结构无效：{errors[0]}")
+    stack = []
+    base = []
+    entities = {"amp": "&", "lt": "<", "gt": ">", "quot": '"', "apos": "'"}
+    for match in re.finditer(r"<[^>]*>|&[^;\s<&]*;|[^<&]+|[<&]", value):
+        token = match.group(0)
+        if token.startswith("<"):
+            tag = re.fullmatch(r"<(\/?)(ruby|rt|rp)>", token)
+            if not tag:
+                raise ValueError("本地注音仅允许无属性的 ruby、rt、rp 标签")
+            closing, name = tag.groups()
+            if closing:
+                if not stack or stack.pop() != name:
+                    raise ValueError("注音标签未正确闭合")
+            else:
+                if (name == "ruby" and stack) or (name != "ruby" and stack != ["ruby"]):
+                    raise ValueError("注音标签不能嵌套或脱离 ruby")
+                stack.append(name)
+            continue
+        if token.startswith("&"):
+            entity = token[1:-1]
+            if entity in entities:
+                token = entities[entity]
+            elif re.fullmatch(r"#(?:[0-9]+|x[0-9a-fA-F]+)", entity):
+                codepoint = int(entity[2:], 16) if entity.startswith("#x") else int(entity[1:])
+                if (not (0 < codepoint <= 0x10FFFF) or 0xD800 <= codepoint <= 0xDFFF
+                        or 0x80 <= codepoint <= 0x9F):
+                    raise ValueError("无效的 HTML 字符实体")
+                token = chr(codepoint)
+            else:
+                raise ValueError("歌词中的 & 必须正确转义")
+        if not stack or stack[-1] == "ruby":
+            base.append(token)
+    if stack:
+        raise ValueError("注音标签未闭合")
+    return "".join(base)
+
+
+def validate_local_ruby_rows(items, rows):
+    if not isinstance(rows, list) or not rows:
+        raise ValueError("草稿中没有已对齐的歌词")
+    if not isinstance(items, list) or len(items) != len(rows):
+        raise ValueError("本地注音的行数必须与草稿一致")
+    generated = []
+    for index, (item, source) in enumerate(zip(items, rows), start=1):
+        if not isinstance(item, dict) or not isinstance(source, dict):
+            raise ValueError(f"第 {index} 行歌词必须是对象")
+        timestamp = item.get("time")
+        source_time = source.get("time")
+        if (isinstance(timestamp, bool) or not isinstance(timestamp, (int, float))
+                or not math.isfinite(timestamp) or timestamp < 0 or timestamp != source_time):
+            raise ValueError(f"第 {index} 行的时间戳与草稿不一致")
+        original_html = item.get("original_html")
+        if local_ruby_base_text(original_html) != source.get("original", ""):
+            raise ValueError(f"第 {index} 行的原文被改写，请重新预览")
+        generated.append({
+            "time": source_time,
+            "original_html": original_html,
+            "translation": source.get("translation", ""),
+            "roman": source.get("roman", ""),
+        })
+    return generated
 
 
 def normalize_workspace_generated_chunk(result, target_rows, report):
@@ -2350,9 +2430,46 @@ def api_use_lyrics_preview(name):
     return jsonify(workspace)
 
 
+@app.post("/api/lyrics-workspace/<path:name>/apply-local")
+def api_apply_local_ruby(name):
+    """Commit a locally generated preview against its unchanged source draft."""
+    payload = request.get_json(force=True)
+    if not isinstance(payload, dict):
+        raise ValueError("本地注音结果必须是对象")
+    song_name = existing_song_name(name)
+    path = workspace_path(song_name)
+    workspace = read_json_path(path)
+    if not isinstance(workspace, dict) or not workspace:
+        return jsonify({"error": "Lyrics workspace not found"}), 404
+    for field in ("original_lrc", "translation_lrc", "roman_lrc"):
+        if not isinstance(payload.get(field), str) or payload[field] != workspace.get(field, ""):
+            return jsonify({"error": "歌词草稿已变化，请重新预览本地注音后再保存"}), 409
+    generated = validate_local_ruby_rows(payload.get("lyrics"), workspace.get("line_rows"))
+    document_path = SONG_DIR / f"{song_name}.json"
+    if document_path.exists():
+        document = normalize_document(read_json_path(document_path, {}), title=song_name)
+    else:
+        document = normalize_document(
+            {}, title=workspace.get("song_name") or song_name,
+            artist=workspace.get("artist", ""), source=workspace.get("source") or {},
+        )
+    document["lyrics"] = generated
+    workspace.update({
+        "song_name": song_name,
+        "generated_lyrics": generated,
+        "status": "generated",
+        "generation_method": "local",
+        "errors": [],
+        "updated_at": now_iso(),
+    })
+    write_json_path(document_path, document)
+    write_json_path(path, workspace)
+    return jsonify({**workspace, "ok": True, "method": "local"})
+
+
 @app.post("/api/lyrics-workspace/<path:name>/from-song")
 def api_seed_workspace_from_song(name):
-    """从歌库正式 JSON 或旧版 LRC 构造 AI 生成草稿。"""
+    """从歌库正式 JSON 或旧版 LRC 构造歌词草稿。"""
     song_name = existing_song_name(name)
     song = get_song_or_404(song_name)
     if not song:
@@ -2390,12 +2507,12 @@ def api_seed_workspace_from_song(name):
         for line in lyrics:
             if not isinstance(line, dict):
                 continue
-            time = round(float(line.get("time") or 0), 3)
-            minutes = int(time // 60)
-            seconds = time - minutes * 60
-            stamp = f"[{minutes:02d}:{seconds:05.2f}]"
-            text = re.sub(r"<rt>.*?</rt>|<rp>.*?</rp>", "", str(line.get("original_html") or ""), flags=re.S)
-            text = re.sub(r"<[^>]+>", "", text).strip()
+            timestamp = float(line.get("time") or 0)
+            if not math.isfinite(timestamp) or timestamp < 0:
+                raise ValueError("歌词时间戳必须是非负有限数字")
+            milliseconds = round(timestamp * 1000)
+            stamp = f"[{milliseconds // 60000:02d}:{milliseconds // 1000 % 60:02d}.{milliseconds % 1000:03d}]"
+            text = html.unescape(strip_html(line.get("original_html"))).strip()
             if text:
                 original_lines.append(f"{stamp}{text}")
             translation = str(line.get("translation") or "").strip()

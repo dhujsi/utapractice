@@ -18,6 +18,8 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
 import android.provider.OpenableColumns;
+import android.text.Html;
+import android.text.TextUtils;
 import android.util.Base64;
 import android.view.View;
 import android.view.Window;
@@ -56,6 +58,7 @@ import java.util.UUID;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
@@ -629,6 +632,14 @@ public class MainActivity extends Activity {
             String name = Uri.decode(path.substring("/api/lyrics-align/".length()));
             return handleWorkspaceAlignPost(name);
         }
+        if (path.startsWith("/api/lyrics-workspace/") && path.endsWith("/from-song")) {
+            String name = Uri.decode(path.substring("/api/lyrics-workspace/".length(), path.length() - "/from-song".length()));
+            return handleWorkspaceFromSongPost(name, new JSONObject(emptyJsonObject(body)));
+        }
+        if (path.startsWith("/api/lyrics-workspace/") && path.endsWith("/apply-local")) {
+            String name = Uri.decode(path.substring("/api/lyrics-workspace/".length(), path.length() - "/apply-local".length()));
+            return handleWorkspaceApplyLocalPost(name, new JSONObject(emptyJsonObject(body)));
+        }
         if (path.startsWith("/api/lyrics-workspace/") && path.endsWith("/use-preview")) {
             String name = Uri.decode(path.substring("/api/lyrics-workspace/".length(), path.length() - "/use-preview".length()));
             return handleWorkspaceUsePreviewPost(name, new JSONObject(emptyJsonObject(body)));
@@ -1159,6 +1170,191 @@ public class MainActivity extends Activity {
         workspace.put("updated_at", nowText());
         writeJsonObject(workspaceFile(name), workspace);
         return workspace;
+    }
+
+    private JSONObject handleWorkspaceFromSongPost(String rawName, JSONObject payload) throws Exception {
+        String songName = cleanSongName(rawName);
+        JSONObject detail = readLocalSong(songName);
+        JSONArray lyrics = detail.optJSONArray("lyrics");
+        if (lyrics == null || lyrics.length() == 0) throw new IOException("这首歌还没有歌词，无法生成注音草稿");
+        List<String> originals = new ArrayList<>();
+        List<String> translations = new ArrayList<>();
+        List<String> readings = new ArrayList<>();
+        for (int index = 0; index < lyrics.length(); index++) {
+            JSONObject line = lyrics.optJSONObject(index);
+            if (line == null) continue;
+            double timestamp = line.optDouble("time", 0);
+            if (!Double.isFinite(timestamp) || timestamp < 0) throw new IOException("歌词时间戳必须是非负有限数字");
+            long milliseconds = Math.round(timestamp * 1000);
+            String stamp = String.format(Locale.ROOT, "[%02d:%02d.%03d]", milliseconds / 60000, milliseconds / 1000 % 60, milliseconds % 1000);
+            String original = line.optString("original_html", "")
+                .replaceAll("(?is)<\\s*(?:rt|rp)\\b[^>]*>.*?<\\s*/\\s*(?:rt|rp)\\s*>", "")
+                .replaceAll("<[^>]+>", "");
+            original = decodeLyricEntities(original).trim();
+            String translation = line.optString("translation", "").trim();
+            String roman = line.optString("roman", "").trim();
+            if (roman.isEmpty()) roman = line.optString("roman_or_pronunciation", "").trim();
+            if (!original.isEmpty()) originals.add(stamp + original);
+            if (!translation.isEmpty()) translations.add(stamp + translation);
+            if (!roman.isEmpty()) readings.add(stamp + roman);
+        }
+        String originalLrc = TextUtils.join("\n", originals);
+        String translationLrc = TextUtils.join("\n", translations);
+        String romanLrc = TextUtils.join("\n", readings);
+        if (!payload.optString("original_lrc", "").trim().isEmpty()) {
+            originalLrc = payload.getString("original_lrc");
+            translationLrc = payload.optString("translation_lrc", "");
+            romanLrc = payload.optString("roman_lrc", "");
+        } else {
+            if (!payload.optString("translation_lrc", "").trim().isEmpty()) translationLrc = payload.getString("translation_lrc");
+            if (!payload.optString("roman_lrc", "").trim().isEmpty()) romanLrc = payload.getString("roman_lrc");
+        }
+        JSONObject source = detail.optJSONObject("source") == null ? new JSONObject() : new JSONObject(detail.getJSONObject("source").toString());
+        source.put("album", detail.optString("album", ""));
+        JSONObject workspace = new JSONObject();
+        workspace.put("song_name", songName);
+        workspace.put("artist", detail.optString("artist", ""));
+        workspace.put("source", source);
+        workspace.put("original_lrc", originalLrc);
+        workspace.put("translation_lrc", translationLrc);
+        workspace.put("roman_lrc", romanLrc);
+        workspace.put("line_rows", alignLrcSources(originalLrc, translationLrc, romanLrc));
+        workspace.put("generated_lyrics", new JSONArray());
+        workspace.put("status", "draft");
+        workspace.put("updated_at", nowText());
+        writeJsonObject(workspaceFile(songName), workspace);
+        return workspace;
+    }
+
+    private String decodeLyricEntities(String value) {
+        // Decode one entity at a time: Html.fromHtml on the whole lyric would
+        // collapse meaningful internal spaces while creating a source draft.
+        Matcher entities = Pattern.compile("&(?:#[0-9]+|#[xX][0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]+);").matcher(value);
+        StringBuffer result = new StringBuffer();
+        while (entities.find()) {
+            String decoded = Html.fromHtml(entities.group(), Html.FROM_HTML_MODE_LEGACY).toString();
+            entities.appendReplacement(result, Matcher.quoteReplacement(decoded));
+        }
+        entities.appendTail(result);
+        return result.toString();
+    }
+
+    private JSONObject handleWorkspaceApplyLocalPost(String rawName, JSONObject payload) throws Exception {
+        String songName = cleanSongName(rawName);
+        JSONObject workspace = readJsonObject(workspaceFile(songName));
+        if (workspace.length() == 0) throw new IOException("Lyrics workspace not found");
+        for (String field : new String[] {"original_lrc", "translation_lrc", "roman_lrc"}) {
+            if (!(payload.opt(field) instanceof String) || !payload.getString(field).equals(workspace.optString(field, ""))) {
+                throw new IOException("歌词草稿已变化，请重新预览本地注音后再保存");
+            }
+        }
+        JSONArray rows = workspace.optJSONArray("line_rows");
+        JSONArray items = payload.optJSONArray("lyrics");
+        if (rows == null || rows.length() == 0) throw new IOException("草稿中没有已对齐的歌词");
+        if (items == null || items.length() != rows.length()) throw new IOException("本地注音的行数必须与草稿一致");
+        JSONArray generated = new JSONArray();
+        for (int index = 0; index < rows.length(); index++) {
+            JSONObject source = rows.optJSONObject(index);
+            JSONObject item = items.optJSONObject(index);
+            String label = "第 " + (index + 1) + " 行";
+            if (source == null || item == null) throw new IOException(label + "歌词必须是对象");
+            Object timestamp = item.opt("time");
+            if (!(timestamp instanceof Number) || !Double.isFinite(((Number) timestamp).doubleValue())
+                    || ((Number) timestamp).doubleValue() < 0
+                    || ((Number) timestamp).doubleValue() != source.optDouble("time", Double.NaN)) {
+                throw new IOException(label + "的时间戳与草稿不一致");
+            }
+            if (!(item.opt("original_html") instanceof String)) throw new IOException(label + " original_html 必须是字符串");
+            String originalHtml = item.getString("original_html");
+            if (!localRubyBaseText(originalHtml).equals(source.optString("original", ""))) {
+                throw new IOException(label + "的原文被改写，请重新预览");
+            }
+            JSONObject line = new JSONObject();
+            line.put("time", source.get("time"));
+            line.put("original_html", originalHtml);
+            line.put("translation", source.optString("translation", ""));
+            line.put("roman", source.optString("roman", ""));
+            generated.put(line);
+        }
+        boolean existingSong = songJsonFile(songName).exists();
+        JSONObject detail = readLocalSong(songName);
+        if (!existingSong) {
+            detail.put("title", workspace.optString("song_name", songName));
+            String artist = workspace.optString("artist", "").trim();
+            detail.put("artists", artist.isEmpty() ? new JSONArray() : new JSONArray().put(artist));
+            detail.put("artist", artist);
+            detail.put("source", workspace.optJSONObject("source") == null ? new JSONObject() : workspace.getJSONObject("source"));
+        }
+        detail.put("lyrics", generated);
+        detail.put("has_lyrics", true);
+        detail.put("lyrics_type", "json");
+        workspace.put("song_name", songName);
+        workspace.put("generated_lyrics", generated);
+        workspace.put("status", "generated");
+        workspace.put("generation_method", "local");
+        workspace.put("errors", new JSONArray());
+        workspace.put("updated_at", nowText());
+        upsertLocalSong(detail);
+        writeJsonObject(workspaceFile(songName), workspace);
+        JSONObject result = new JSONObject(workspace.toString());
+        result.put("ok", true);
+        result.put("method", "local");
+        return result;
+    }
+
+    // Keep this grammar identical to web_app.local_ruby_base_text: validation
+    // must not trim, normalize, or silently sanitize the converter's output.
+    private static String localRubyBaseText(String value) throws IOException {
+        List<String> stack = new ArrayList<>();
+        StringBuilder base = new StringBuilder();
+        Matcher tokens = Pattern.compile("<[^>]*>|&[^;\\s<&]*;|[^<&]+|[<&]").matcher(value);
+        while (tokens.find()) {
+            String token = tokens.group();
+            if (token.startsWith("<")) {
+                Matcher tag = Pattern.compile("<(/?)(ruby|rt|rp)>").matcher(token);
+                if (!tag.matches()) throw new IOException("本地注音仅允许无属性的 ruby、rt、rp 标签");
+                String name = tag.group(2);
+                if (!tag.group(1).isEmpty()) {
+                    if (stack.isEmpty() || !stack.remove(stack.size() - 1).equals(name)) {
+                        throw new IOException("注音标签未正确闭合");
+                    }
+                } else {
+                    if (("ruby".equals(name) && !stack.isEmpty())
+                            || (!"ruby".equals(name) && (stack.size() != 1 || !"ruby".equals(stack.get(0))))) {
+                        throw new IOException("注音标签不能嵌套或脱离 ruby");
+                    }
+                    stack.add(name);
+                }
+                continue;
+            }
+            if (token.startsWith("&")) {
+                if (token.length() < 3 || !token.endsWith(";")) throw new IOException("歌词中的 & 必须正确转义");
+                String entity = token.substring(1, token.length() - 1);
+                switch (entity) {
+                    case "amp": token = "&"; break;
+                    case "lt": token = "<"; break;
+                    case "gt": token = ">"; break;
+                    case "quot": token = "\""; break;
+                    case "apos": token = "'"; break;
+                    default:
+                        if (!entity.matches("#(?:[0-9]+|x[0-9a-fA-F]+)")) throw new IOException("歌词中的 & 必须正确转义");
+                        int codepoint;
+                        try {
+                            codepoint = entity.startsWith("#x") ? Integer.parseInt(entity.substring(2), 16) : Integer.parseInt(entity.substring(1));
+                        } catch (NumberFormatException error) {
+                            throw new IOException("无效的 HTML 字符实体");
+                        }
+                        if (codepoint <= 0 || codepoint > 0x10ffff || (codepoint >= 0xd800 && codepoint <= 0xdfff)
+                                || (codepoint >= 0x80 && codepoint <= 0x9f)) {
+                            throw new IOException("无效的 HTML 字符实体");
+                        }
+                        token = new String(Character.toChars(codepoint));
+                }
+            }
+            if (stack.isEmpty() || "ruby".equals(stack.get(stack.size() - 1))) base.append(token);
+        }
+        if (!stack.isEmpty()) throw new IOException("注音标签未闭合");
+        return base.toString();
     }
 
     private JSONObject handleConvertJobPost(JSONObject payload) throws Exception {
@@ -2664,6 +2860,7 @@ public class MainActivity extends Activity {
 
     private String mimeForPath(String path) {
         if (path == null) return "application/octet-stream";
+        if (path.endsWith(".svg")) return "image/svg+xml";
         if (path.endsWith(".html")) return "text/html";
         if (path.endsWith(".css")) return "text/css";
         if (path.endsWith(".js")) return "text/javascript";
@@ -2779,8 +2976,11 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (webView != null && webView.canGoBack()) {
-            webView.goBack();
+        if (webView != null) {
+            webView.evaluateJavascript("Boolean(window.UtaShell && window.UtaShell.handleBack())", handled -> {
+                if ("true".equals(handled)) return;
+                finish();
+            });
             return;
         }
         super.onBackPressed();
