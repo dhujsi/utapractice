@@ -162,19 +162,14 @@ test("web and APK load the shared player modules with their dependencies package
     'queue policy and shared workflows must load before the mobile shell');
   assert.ok(scripts.indexOf('/web_static/netease.js') > appIndex);
 
-  const assetBlock = androidBuildGradle.match(/from\("\.\.\/\.\.\/web_static"\)\s*\{([^}]+)\}/)?.[1] || '';
-  const includes = [...assetBlock.matchAll(/"([^"\n]+)"/g)].map((match) => match[1]);
-  const packaged = (file) => includes.some((pattern) => pattern === file
-    || (pattern.startsWith('*.') && file.endsWith(pattern.slice(1))));
   const resources = new Set([
     ...[...indexHtml.matchAll(/(?:src|href)="\/web_static\/([^"?#]+)(?:[?#][^"]*)?"/g)].map((match) => match[1]),
     ...manifest.icons.map((icon) => icon.src.replace(/^\/web_static\//, '')),
   ]);
   for (const file of resources) {
-    assert.ok(packaged(file), `${file} is referenced by the shared page but missing from APK asset rules`);
     assert.ok(readFileSync(`web_static/${file}`).length, `${file} must exist and contain data`);
   }
-  assert.match(androidBuildGradle, /include\s+"index\.html"/);
+  assert.match(androidBuildGradle, /scripts\/build-android-web\.cjs/);
   assert.match(androidBuildGradle, /preBuild\.dependsOn\("syncWebAppAssets"\)/);
 });
 

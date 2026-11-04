@@ -133,6 +133,52 @@ class WebApiTestCase(unittest.TestCase):
         self.assertEqual(job["song_name"], "New")
         self.assertEqual(job["payload"]["song_name"], "New")
 
+    def test_rename_updates_visible_title_without_changing_other_song_metadata(self):
+        document = {
+            "schema_version": 1,
+            "title": "朝の歌",
+            "artists": ["歌手甲", "歌手乙"],
+            "album": "朝のアルバム",
+            "source": {"provider": "netease", "song_id": "12345"},
+            "lyrics": [{"time": 1.25, "original_html": "<ruby>朝<rt>あさ</rt></ruby>の歌",
+                        "translation": "早晨的歌", "roman": "asa no uta"}],
+        }
+        for new_name in ("夕方の歌", "mi6-morning"):
+            with self.subTest(new_name=new_name):
+                web_app.atomic_write_json(web_app.SONG_DIR / "mi6-morning.json", document)
+                response = self.client.post("/api/songs/mi6-morning/rename", json={"new_name": new_name})
+                self.assertEqual(response.status_code, 200)
+                stored = json.loads((web_app.SONG_DIR / f"{new_name}.json").read_text(encoding="utf-8"))
+                self.assertEqual(stored, {**document, "title": new_name})
+                detail = self.client.get(f"/api/songs/{new_name}").get_json()
+                self.assertEqual(detail["title"], new_name)
+                summary = next(song for song in self.client.get("/api/songs").get_json()
+                               if song["name"] == new_name)
+                self.assertEqual(summary["title"], new_name)
+                (web_app.SONG_DIR / f"{new_name}.json").unlink()
+
+    def test_rename_legacy_document_preserves_inferred_artist_and_lyrics(self):
+        lyrics = [{"time": 1.25, "original_html": "歌", "translation": "歌曲", "roman": "uta"}]
+        web_app.atomic_write_json(web_app.SONG_DIR / "歌手甲 - 朝の歌.json", lyrics)
+
+        response = self.client.post("/api/songs/歌手甲 - 朝の歌/rename", json={"new_name": "夕方の歌"})
+
+        self.assertEqual(response.status_code, 200)
+        stored = json.loads((web_app.SONG_DIR / "夕方の歌.json").read_text(encoding="utf-8"))
+        self.assertEqual(stored["title"], "夕方の歌")
+        self.assertEqual(stored["artists"], ["歌手甲"])
+        self.assertEqual(stored["lyrics"], lyrics)
+
+    def test_rename_conflict_keeps_original_title_and_document(self):
+        document = {"schema_version": 1, "title": "朝の歌", "artists": ["歌手甲"], "lyrics": []}
+        web_app.atomic_write_json(web_app.SONG_DIR / "mi6-morning.json", document)
+        web_app.atomic_write_json(web_app.SONG_DIR / "Other.json", [])
+
+        response = self.client.post("/api/songs/mi6-morning/rename", json={"new_name": "Other"})
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(json.loads((web_app.SONG_DIR / "mi6-morning.json").read_text(encoding="utf-8")), document)
+
     def test_legacy_generation_job_type_is_rejected(self):
         response = self.client.post(
             "/api/convert-jobs",

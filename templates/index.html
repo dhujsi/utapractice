@@ -42,7 +42,7 @@
         <div class="workspace-header search-workspace-header">
           <div>
 
-            <h1>找歌</h1>
+            <h1 id="searchHeading" tabindex="-1">找歌</h1>
             <p class="meta-line" id="workspaceEditorSong"></p>
           </div>
           <p class="status-line" id="workspaceStatus" aria-live="polite">找到喜欢的歌，也找到适合你的歌词。</p>
@@ -209,7 +209,7 @@
               <p class="status-line" id="neteaseNoScanStatus"></p>
               <label class="field">
                 <span>手机号（验证码登录）</span>
-                <div class="netease-phone-row">
+                <div class="netease-phone-row netease-phone-number">
                   <input id="neteaseCountryCode" type="tel" value="86" inputmode="numeric" aria-label="国家区号">
                   <input id="neteasePhone" type="tel" inputmode="numeric" autocomplete="tel" placeholder="手机号">
                 </div>
@@ -297,8 +297,9 @@
       </header>
       <div class="player-stage" id="playerStage">
         <button type="button" class="record-stage" id="recordStage" aria-label="切换到歌词">
-          <span class="record-halo"><span class="vinyl player-vinyl"><span class="vinyl-label"></span></span></span>
+          <span class="record-layout"><span class="record-halo"><span class="vinyl player-vinyl"><span class="vinyl-label"></span></span></span>
           <span class="record-copy"><strong id="recordTitle">还没有选择歌曲</strong><span id="recordArtist">从我的音乐开始</span></span>
+          </span>
         </button>
         <div class="lyrics-stage" id="lyricsStage" hidden><div class="lyrics align-center" id="lyrics" aria-label="同步歌词"></div><button type="button" id="resumeLyrics" class="resume-lyrics" hidden><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-lyrics"></use></svg>回到当前歌词</button></div>
         <div class="empty-state player-empty" id="emptyState" hidden><strong>让音乐开始吧</strong><span>从我的音乐中选择一首歌。</span><button type="button" data-page="library">前往我的音乐</button></div>
@@ -341,7 +342,7 @@
 
         <section class="panel library-import-form" id="audioImportPanel" hidden>
           <h2>添加歌曲（音频）</h2>
-          <label class="field">
+          <label class="field browser-file-field">
             <span>MP3 / WAV / FLAC / M4A</span>
             <input id="audioUploadInput" type="file" multiple accept=".mp3,.wav,.flac,.m4a,audio/*">
           </label>
@@ -371,7 +372,7 @@
             <span>专辑（可选）</span>
             <input id="lyricsAlbumInput" type="text" autocomplete="off" placeholder="用于保存歌曲信息">
           </label>
-          <label class="field">
+          <label class="field browser-file-field">
             <span>LRC / JSON</span>
             <input id="lyricsUploadInput" type="file" multiple accept=".lrc,.json,application/json">
           </label>
@@ -492,6 +493,7 @@
     </form>
   </dialog>
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+<script src="/web_static/compat.js"></script>
 <script src="/web_static/player-core.js"></script>
 <script src="/web_static/vendor/wanakana.min.js"></script>
 <script src="/web_static/lyrics-ruby.js"></script>

@@ -2,7 +2,7 @@
 
 这是本地优先的 Android 客户端。
 
-APK 使用原 Web UI：构建时会把仓库根目录的 `templates/index.html` 和 `web_static/app.css` / `web_static/app.js` 打进 APK。Android 侧提供本地后端、文件导入、在线代理和可选同步，不另写一套播放器界面。
+APK 使用原 Web UI：构建时会把仓库根目录的 `templates/index.html` 和全部 `web_static/` 资源打进 APK。应用脚本通过 esbuild 转换为 Chromium 74 语法，支持已实测的米 6 / Android 9 / WebView 74。Android 侧提供本地后端、文件导入、在线代理和可选同步，不另写一套播放器界面。
 
 ## 工作方式
 
@@ -35,7 +35,7 @@ http://your-server.local:8502
 
 ## 构建
 
-在仓库根目录执行：
+需要 Node.js 20+、JDK 17 和 Android SDK 35。在仓库根目录先执行 `npm ci`，再执行：
 
 ```powershell
 cd android
@@ -49,3 +49,9 @@ android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
 这是 debug 签名包，适合自己安装测试；正式分发需要 release 签名。
+
+## 真机 UI 调试
+
+只在 debug 包开启 WebView 调试。用 `adb -s <目标序列号> shell pidof com.utapractice.app` 取得 PID，再转发 `localabstract:webview_devtools_remote_<PID>` 进行 DOM/控制台检查；截图用同一序列号的 `adb exec-out screencap -p`。多台手机连接时始终指定 `-s`。安装重启后需要重新获取 PID。
+
+真机验收应检查实际 WebView 版本、触摸歌词跳转、键盘遮挡、长标题及横屏；桌面浏览器通过不代表 APK 已通过。详情见 [米 6 验收记录](../docs/qa/mi6-0.2.1.md)。

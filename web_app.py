@@ -1995,7 +1995,15 @@ def api_rename_song(name):
     new_name = sanitize_filename(payload.get("new_name"))
     if not new_name:
         return jsonify({"error": "新歌名不能为空"}), 400
+    document = read_json_path(SONG_DIR / f"{old_name}.json")
+    if isinstance(document, list):
+        # Preserve artist metadata inferred from legacy filenames before moving.
+        document = normalize_document(document, artists=song.get("artists", []))
+    if isinstance(document, dict):
+        document["title"] = new_name
     if new_name == old_name:
+        if isinstance(document, dict):
+            write_json_path(SONG_DIR / f"{old_name}.json", document)
         return jsonify({"ok": True, "song_name": old_name, "renamed": False})
 
     other_names = [
@@ -2031,6 +2039,8 @@ def api_rename_song(name):
             staged.append((source, temporary, target))
         for _source, temporary, target in staged:
             os.replace(temporary, target)
+        if isinstance(document, dict):
+            write_json_path(SONG_DIR / f"{new_name}.json", document)
     except OSError as exc:
         for source, temporary, target in reversed(staged):
             try:

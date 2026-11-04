@@ -55,7 +55,7 @@ for key, title, audio in [('alpha','晨间练习',True),('beta','夜色中的歌
   if (process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE) launch.executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE;
   else if (fs.existsSync("/usr/bin/google-chrome")) launch.channel = "chrome";
   browser = await chromium.launch(launch);
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, reducedMotion: "reduce" });
   context.setDefaultTimeout(10000);
   context.setDefaultNavigationTimeout(15000);
   // The optional online bridge is not part of this local-player suite.
@@ -253,6 +253,56 @@ for key, title, audio in [('alpha','晨间练习',True),('beta','夜色中的歌
   assert.deepEqual(errors, []);
   pass("local reading preview and apply preserve uncertain lines, reject edited previews and never submit AI jobs");
   await readingPage.close();
+  await page.setViewportSize({ width: 360, height: 616 });
+  await page.evaluate(() => window.UtaShell.selectSong("alpha", { play: false }));
+  await page.locator('#playerStageTabs [data-stage="lyrics"]').click();
+  await page.waitForFunction(() => document.getElementById("audio").readyState >= 1);
+  await wait(150); // Let the pane-opening frame center the restored active line first.
+  await page.evaluate(() => {
+    const pane = document.getElementById("lyrics");
+    const line = pane.children[2];
+    pane.scrollTop += line.getBoundingClientRect().top - pane.getBoundingClientRect().bottom + line.offsetHeight / 2 + 34;
+  });
+  const touch = await context.newCDPSession(page);
+  const line = await page.locator(".lyric-line").nth(2).boundingBox();
+  const point = { x: line.x + line.width / 2, y: line.y + line.height / 2 };
+
+  await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
+  assert.equal(await page.locator("#resumeLyrics").isVisible(), false, "touchstart must not put an overlay under the finger");
+  await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await page.waitForFunction(() => { const a = document.getElementById("audio"); return !a.paused && a.currentTime >= 6 && a.currentTime < 9; });
+  const pane = await page.locator("#lyrics").boundingBox();
+  const start = { x: pane.x + pane.width * .75, y: pane.y + pane.height * .75 };
+  await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [start] });
+  for (let i = 1; i <= 4; i++) await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: start.x, y: start.y - i * 20 }] });
+  await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await page.waitForSelector("#resumeLyrics:visible");
+  await page.locator("#playButton").click();
+  await page.locator("#resumeLyrics").click();
+  pass("touching a lyric seeks without an overlay stealing the tap; swiping reveals resume");
+  await page.locator('#playerStageTabs [data-stage="record"]').click();
+  await page.locator("#audio").evaluate((audio) => { audio.currentTime = 18; });
+  await page.locator('#playerStageTabs [data-stage="lyrics"]').click();
+  await page.waitForFunction(() => {
+    const active = document.querySelector("#lyrics .active").getBoundingClientRect();
+    const pane = document.getElementById("lyrics").getBoundingClientRect();
+    return active.top >= pane.top && active.bottom <= pane.bottom;
+  });
+  pass("opening the lyrics pane centers the active line after playback in record view");
+  await page.locator('#playerStageTabs [data-stage="record"]').click();
+  await page.locator("#recordTitle").evaluate((node) => { node.textContent = "夜色中的歌 — 一首用于检查长标题的练习曲".repeat(3); });
+  for (const size of [{ width: 360, height: 616 }, { width: 640, height: 336 }]) {
+    await page.setViewportSize(size);
+    assert.ok(await page.evaluate(() => {
+      const stage = document.getElementById("playerStage").getBoundingClientRect();
+      const copy = document.querySelector(".record-copy").getBoundingClientRect();
+      const tabs = document.getElementById("playerStageTabs").getBoundingClientRect();
+      return copy.right <= stage.right + 1 && copy.bottom <= tabs.top + 1 && tabs.bottom <= innerHeight;
+    }), `record controls overflow at ${size.width}x${size.height}`);
+  }
+  pass("long record titles fit Mi 6 portrait and landscape without overlapping controls");
+  await touch.detach();
+  assert.deepEqual(errors, []);
   await page.close();
   fs.rmSync(path.join(data, "songs"), { recursive: true });
   fs.mkdirSync(path.join(data, "songs"));

@@ -149,11 +149,11 @@ const SIDEBAR_SWIPE_RATIO = 1.2;
 
 function escapeHtml(value) {
   return String(value ?? "")
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#039;");
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;");
 }
 
 function formatTime(seconds) {
@@ -958,7 +958,7 @@ async function loadSong(name, { play = false, time = 0, rate } = {}) {
   state.lyrics = song.lyrics || [];
 
   els.emptyState.hidden = true;
-  els.practiceHeader.hidden = false;
+  els.practiceHeader.hidden = audioPlayable(song);
   els.practiceSongTitle.textContent = songLabel(song);
   els.practiceSongStatus.textContent = !audioPlayable(song) ? (song.has_audio ? "音频格式暂不支持，仍可查看歌词" : "仅有歌词，可以稍后添加音频") : "";
   els.songPanel.hidden = false;
@@ -1296,7 +1296,7 @@ function renderJobs(jobs) {
     if (stepMessages.length) {
       const latest = document.createElement("p");
       latest.className = "job-latest-step";
-      latest.textContent = stepMessages.at(-1);
+      latest.textContent = stepMessages[stepMessages.length - 1];
       item.append(latest);
     }
 
@@ -1818,8 +1818,20 @@ if (els.apkSyncAll) {
   });
 }
 els.lyrics.addEventListener("wheel", suspendLyricFollowing, { passive: true });
-els.lyrics.addEventListener("touchstart", suspendLyricFollowing, { passive: true });
-els.lyrics.addEventListener("pointerdown", suspendLyricFollowing, { passive: true });
+let lyricTouchStart = null;
+els.lyrics.addEventListener("touchstart", (event) => {
+  const touch = event.touches[0];
+  lyricTouchStart = touch ? { x: touch.clientX, y: touch.clientY } : null;
+}, { passive: true });
+els.lyrics.addEventListener("touchmove", (event) => {
+  const touch = event.touches[0];
+  if (touch && lyricTouchStart && Math.hypot(touch.clientX - lyricTouchStart.x, touch.clientY - lyricTouchStart.y) > 8) {
+    // Revealing the resume control on touchstart can steal the lyric's click.
+    suspendLyricFollowing();
+    lyricTouchStart = null;
+  }
+}, { passive: true });
+for (const type of ["touchend", "touchcancel"]) els.lyrics.addEventListener(type, () => { lyricTouchStart = null; }, { passive: true });
 els.lyrics.addEventListener("keydown", (event) => {
   if (["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End"].includes(event.key)) suspendLyricFollowing();
 });

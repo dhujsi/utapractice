@@ -216,7 +216,7 @@
       els.logout.hidden = true;
       return false;
     } catch (error) {
-      setStatus(`桥接服务不可用：${error.message}`, "error");
+      setStatus("暂时无法连接网易云，请在下方“连接设置”检查服务地址。", "error");
       els.login.hidden = false;
       els.logout.hidden = true;
       return false;

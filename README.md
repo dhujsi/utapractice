@@ -154,16 +154,18 @@ npm run test:browser
 
 `npm run check` 检查共享 JavaScript 文件的语法；`npm test` 执行队列、存储、音频状态、歌词编辑、读音对齐和共享界面行为测试。`npm run test:browser` 自动启动临时 Flask 服务，用独立歌库验证真实音频、页面切换、队列、弹出面板、恢复和响应式布局，不读写用户歌库。可通过 `UTA_PYTHON` 指定 Python、`PLAYWRIGHT_CHROMIUM_EXECUTABLE` 指定浏览器；设置 `UTA_SCREENSHOT_DIR` 可保存截图。在线网易云接口在该浏览器流程中被替代为测试响应，真实登录与下载需另行验证。
 
-Android 构建需要 JDK 17 和包含 API 35 的 Android SDK，并配置 `ANDROID_HOME` 或 `android/local.properties`。在仓库根目录运行：
+Android 构建需要 Node.js 20+（先运行 `npm ci`）、JDK 17 和包含 API 35 的 Android SDK，并配置 `ANDROID_HOME` 或 `android/local.properties`。在仓库根目录运行：
 
 ```bash
 ./android/gradlew -p android assembleDebug
 ```
 
-Windows 使用 `android\gradlew.bat -p android assembleDebug`。APK 输出为 `android/app/build/outputs/apk/debug/app-debug.apk`。构建前的 `syncWebAppAssets` 会打包共享 HTML，以及 `web_static/` 下的 CSS、JavaScript、Web Manifest 和 SVG；页面改动需要重新构建 APK。安装 debug 包后应补充真机播放、后台与锁屏检查。
+Windows 使用 `android\gradlew.bat -p android assembleDebug`。APK 输出为 `android/app/build/outputs/apk/debug/app-debug.apk`。构建前的 `syncWebAppAssets` 会打包共享 HTML 和全部静态资源，并通过锁定的 esbuild 将应用脚本转换为 Chromium 74 语法；生成目录由单个任务管理，避免增量构建混入旧脚本。页面改动需要重新构建 APK。安装 debug 包后应补充真机播放、后台与锁屏检查。
 
 ## 安全边界
 
 本项目面向本机或可信局域网。网易云桥接没有公网身份认证，不应直接暴露到互联网。AI 与网易云凭据只保存在本地数据目录或 APK 私有目录。
 
 更详细的架构约束见 [架构说明](docs/architecture.md)，APK 合约见 [APK 本地后端](docs/apk-local-backend.md)。
+
+米 6（Android 9 / WebView 74）真机 UI 验收和已知边界见 [验收记录](docs/qa/mi6-0.2.1.md)。debug 包支持 WebView 调试，release 包不主动开启调试。

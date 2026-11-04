@@ -45,6 +45,7 @@
     state.page = page;
     els.appShell.dataset.page = page;
     document.body.classList.toggle("player-open", page === "practice");
+    try { window.UtaPracticeAndroid?.setPlayerAppearance?.(page === "practice"); } catch {}
     const views = { library: els.libraryView, practice: els.playerView, search: els.searchView, settings: byId("settingsView") };
     for (const [name, element] of Object.entries(views)) if (element) element.hidden = name !== page;
     document.querySelectorAll("[data-page]").forEach((button) => {
@@ -60,7 +61,8 @@
     if (history && previous !== page) window.history.pushState({ uta: true, page, depth: (window.history.state?.depth || 0) + 1 }, "", `#${page}`);
     if (page === "settings") loadJobs().then(scheduleJobPollingIfNeeded).catch((error) => showToast(error.message));
     updatePlayer();
-    if (focus) (byId(page === "practice" ? "playerBack" : page === "search" ? "workspaceSongName" : page === "settings" ? "settingsHeading" : "libraryHeading"))?.focus({ preventScroll: true });
+    if (page === "practice" && ui.stage === "lyrics" && state.followLyrics) requestAnimationFrame(scrollToActiveLyric);
+    if (focus) (byId(page === "practice" ? "playerBack" : page === "search" ? "searchHeading" : page === "settings" ? "settingsHeading" : "libraryHeading"))?.focus({ preventScroll: true });
   }
 
   function setStage(stage) {
@@ -74,7 +76,11 @@
       button.setAttribute("aria-selected", String(selected));
       button.tabIndex = selected ? 0 : -1;
     });
-    if (ui.stage === "lyrics") highlightCurrentLyric();
+    if (ui.stage === "lyrics") {
+      highlightCurrentLyric();
+      // The active line may have changed while this pane was hidden.
+      if (state.followLyrics) requestAnimationFrame(scrollToActiveLyric);
+    }
     saveSession(true);
   }
 
@@ -474,7 +480,7 @@
   on("menuEdit", "click", () => withMenuSong(async (song) => { if (await ensureSelected(song)) els.editLyrics.click(); }));
   on("menuAnnotate", "click", () => withMenuSong((song) => window.UtaLocalLyrics.openSong(song.name)));
   on("menuRename", "click", () => withMenuSong(async (song) => {
-    state.renameTarget = song.name; els.renameSongInput.value = song.name; els.renameError.textContent = "";
+    state.renameTarget = song.name; els.renameSongInput.value = song.title || song.name; els.renameError.textContent = "";
     els.renameDialog.showModal(); els.renameSongInput.focus(); els.renameSongInput.select();
   }));
   on("menuArchive", "click", () => withMenuSong(async (song) => {

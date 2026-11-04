@@ -12,7 +12,7 @@
 .netease-noscan > .field { margin-top: 12px; }
 .netease-noscan > .button-row { margin-bottom: 18px; }
 .netease-phone-row { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.5fr); gap: 8px; }
-.netease-phone-row:has(#neteaseCountryCode) { grid-template-columns: 62px minmax(0,1fr); }
+.netease-phone-number { grid-template-columns: 62px minmax(0,1fr); }
 .netease-phone-row button { padding-left: 6px; padding-right: 6px; font-size: 12px; }
 .netease-noscan textarea { width: 100%; min-height: 90px; font-family: ui-monospace,SFMono-Regular,Consolas,monospace; font-size: 11px; }
 .netease-results { display: flex; flex-direction: column; max-height: 330px; overflow-y: auto; overscroll-behavior: contain; }

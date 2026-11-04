@@ -6,6 +6,7 @@ import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.ApplicationInfo;
 import android.database.Cursor;
 import android.graphics.Color;
 import android.media.AudioAttributes;
@@ -117,6 +118,9 @@ public class MainActivity extends Activity {
         }
 
         webView = new WebView(this);
+        if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+            WebView.setWebContentsDebuggingEnabled(true);
+        }
         setContentView(webView);
         configureSystemBars();
 
@@ -201,18 +205,23 @@ public class MainActivity extends Activity {
     }
 
     private void configureSystemBars() {
+        configureSystemBars(false);
+    }
+
+    private void configureSystemBars(boolean playerOpen) {
         Window window = getWindow();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-            window.setStatusBarColor(Color.parseColor("#f7f8fb"));
-            window.setNavigationBarColor(Color.parseColor("#f7f8fb"));
+            window.setStatusBarColor(Color.parseColor(playerOpen ? "#21252a" : "#ffffff"));
+            window.setNavigationBarColor(Color.parseColor(playerOpen ? "#121519" : "#ffffff"));
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             window.setDecorFitsSystemWindows(true);
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            int flags = window.getDecorView().getSystemUiVisibility() | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            int flags = window.getDecorView().getSystemUiVisibility();
+            flags = playerOpen ? flags & ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR : flags | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                flags = playerOpen ? flags & ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR : flags | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
             }
             window.getDecorView().setSystemUiVisibility(flags);
         }
@@ -383,6 +392,11 @@ public class MainActivity extends Activity {
     }
 
     private class AndroidBridge {
+        @JavascriptInterface
+        public void setPlayerAppearance(boolean playerOpen) {
+            runOnUiThread(() -> configureSystemBars(playerOpen));
+        }
+
         @JavascriptInterface
         public String apiRequest(String method, String path, String body) {
             try {
@@ -1649,6 +1663,9 @@ public class MainActivity extends Activity {
         String newName = cleanSongName(payload.optString("new_name", ""));
         if (oldName.isEmpty() || newName.isEmpty()) throw new IOException("新歌名不能为空");
         if (oldName.equals(newName)) {
+            JSONObject detail = readLocalSong(oldName);
+            detail.put("title", newName);
+            upsertLocalSong(detail);
             return new JSONObject().put("ok", true).put("renamed", false).put("song_name", oldName);
         }
         JSONArray existingSongs = localSongsListJson();
@@ -1669,6 +1686,7 @@ public class MainActivity extends Activity {
         copyLocalFile(audioMimeSidecar(oldName), audioMimeSidecar(newName));
         copyLocalFile(workspaceFile(oldName), workspaceFile(newName));
         detail.put("name", newName);
+        detail.put("title", newName);
         writeText(songJsonFile(newName), detail.toString());
 
         JSONObject workspace = readJsonObject(workspaceFile(newName));
