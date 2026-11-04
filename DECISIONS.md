@@ -2,4 +2,20 @@
 
 ## 2026-10-11：歌单批量导入复用网易云桥接的单曲管线
 
-批量任务放在现有 `netease_bridge.py`，逐首调用 `download_song()`，不复制音频下载和歌词对齐逻辑。任务顺序执行并持久化进度；同时只运行一个批量任务，避免同名文件并发写入。AI 注音需要用户在已有歌词制作流程中逐首提交，避免歌单导入隐式产生大量付费 AI 任务。
+批量任务放在现有 `netease_bridge.py`，逐首调用 `download_song()`，不复制音频下载和歌词对齐逻辑。任务顺序执行并持久化进度；同时只运行一个批量任务，避免同名文件并发写入。AI 注音需要用户在“找歌 → 歌词工坊 · 校对与注音”中逐首提交，避免歌单导入隐式产生大量付费 AI 任务。
+
+## 2026-11-03：移动优先播放器使用共享界面与独立队列模块
+
+首页调整为“我的音乐”，与“找歌”“设置”组成底部导航；全屏播放器作为独立视图，返回后由迷你播放器继续控制同一个音频元素。队列、歌曲菜单、导入和练习设置使用原生 `dialog`，保留 Web 与 APK 的共同界面，不引入第二套移动前端。
+
+将无 DOM 依赖的队列规则和会话校验放入 `web_static/player-core.js`，通过 CommonJS 暴露给 Node 行为测试。`app.js` 继续负责 API、歌词、音频加载与 Android 适配；新增 `player-ui.js` 负责导航、列表、弹出面板、播控、会话恢复和 Media Session。沿用现有 Flask / Android API 与 SongDocument，不迁移歌库数据。
+
+播放会话保存在当前浏览器 / WebView 的 `localStorage`，重新打开后保持暂停。存储不可用不影响播放；异步选歌、下载和元数据事件以当前请求为准，避免过期响应切回旧歌曲。队列提供顺序、列表循环、单曲循环和随机模式，A-B 循环优先于自动切歌。
+
+Media Session 采用逐项能力检测，增强浏览器提供的系统播控。Android 本轮继续使用 WebView，没有引入原生前台媒体服务；系统后台、锁屏与耳机行为留给真机验证。构建通过 `syncWebAppAssets` 同步共享 JS、CSS、Manifest 与 SVG，开发检查统一使用 `npm run check`、`npm test`、`npm run test:browser`、Python unittest 和 Android `assembleDebug`。
+
+## 2026-11-03：注音默认使用已有读音在本地转换
+
+依据用户反馈，将 AI 从默认注音和下载后注音流程移除。共享 JS 引擎使用 vendored WanaKana 5.3.1（MIT）转换罗马音，以唯一假名锚点对齐汉字；无法确定的行保留原文并提示校对，不自动猜读音。AI 只保留折叠的显式手动入口。
+
+预览与应用分离。新增共享 `/api/lyrics-workspace/<name>/apply-local` 合约，在 Flask 与 Android 检查 LRC 快照、逐行文字、时间、安全标签，保留 SongDocument 元数据。无需增加运行时服务、字典下载或新后端依赖。详见 `docs/design/local-readings.md`。

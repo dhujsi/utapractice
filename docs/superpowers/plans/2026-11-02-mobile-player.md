@@ -26,34 +26,34 @@
 
 ### Task 1: Playback correctness
 Files: `web_static/app.js`, `tests/audio_behavior.test.js`.
-- [ ] Add executed regression tests reproducing rapid song changes, deferred-download intent and paused A-B seek.
-- [ ] Add request identity, matching pending audio intent and preserve source rate/time/play state.
-- [ ] Cache lyric nodes, allow keyboard selection, pause scroll following after user scrolling.
-- [ ] Run scoped tests and report integration interfaces; review changes.
+- [x] Add executed regression tests reproducing rapid song changes, deferred-download intent and paused A-B seek.
+- [x] Add request identity, matching pending audio intent and preserve source rate/time/play state.
+- [x] Cache lyric nodes, allow keyboard selection, pause scroll following after user scrolling.
+- [x] Run scoped tests and report integration interfaces; review changes.
 
 ### Task 2: Queue and session module
 Files: `web_static/player-core.js`, `tests/player_core.test.js`.
 Interfaces: global/CommonJS `UtaPlayer`, `nextTrack({queue,current,mode,direction,ended,random})`, `reconcileQueue(queue,songs)`, `buildQueue(songs)`, `readSession(storage)`, `writeSession(storage,snapshot)`; mode values `sequence`, `repeat-all`, `repeat-one`, `shuffle`.
-- [ ] Test sequence boundaries, repeat, shuffle without self-repeat, no-audio exclusion and storage validation/failure.
-- [ ] Implement pure module with no DOM dependencies, no runtime packages.
-- [ ] Verify Node tests and review.
+- [x] Test sequence boundaries, repeat, shuffle without self-repeat, no-audio exclusion and storage validation/failure.
+- [x] Implement pure module with no DOM dependencies, no runtime packages.
+- [x] Verify Node tests and review.
 
 ### Task 3: Full visual shell
 Files: `templates/index.html`, `web_static/app.css`, `web_static/netease.css`.
-- [ ] Use Gemini-assisted design and image concept to rebuild all surfaces with shared tokens.
-- [ ] Preserve existing input IDs/online workflow elements; add documented player/nav/sheet control IDs.
-- [ ] Ensure hidden semantics, forms, accessibility and narrow/short-screen behavior.
-- [ ] Review markup consistency before integration.
+- [x] Use Gemini-assisted design and image concept to rebuild all surfaces with shared tokens.
+- [x] Preserve existing input IDs/online workflow elements; add documented player/nav/sheet control IDs.
+- [x] Ensure hidden semantics, forms, accessibility and narrow/short-screen behavior.
+- [x] Review markup consistency before integration.
 
 ### Task 4: Integration and regression
 Files: `web_static/app.js`, `android/app/build.gradle`, manifest, test scripts.
-- [ ] Integrate queue module, custom transport/seek/mini-player, library menus, full-player navigation and sessions.
-- [ ] Add guarded Media Session handlers and live status/loading/error states.
-- [ ] Remove obsolete sidebar behavior and update tests to real contracts.
-- [ ] Browser-test navigation, actual audio, queue, dialogs, import UI, empty states at mobile/tablet/desktop sizes.
-- [ ] Run Python/Node checks and Android build; verify APK includes every resource.
+- [x] Integrate queue module, custom transport/seek/mini-player, library menus, full-player navigation and sessions.
+- [x] Add guarded Media Session handlers and live status/loading/error states.
+- [x] Remove obsolete sidebar behavior and update tests to real contracts.
+- [x] Browser-test navigation, actual audio, queue, dialogs, import UI, empty states at mobile/tablet/desktop sizes.
+- [x] Run Python/Node checks and Android build; verify APK includes every resource.
 
 ### Task 5: Review and delivery
-- [ ] Independent whole-change review, fix material findings and verify affected flows.
-- [ ] Update README, architecture, WORKLOG, HANDOFF and DECISIONS with verified behavior and limits.
-- [ ] Commit scoped functional changes in Chinese; deliver screenshot and build evidence.
+- [x] Independent whole-change review, fix material findings and verify affected flows.
+- [x] Update README, architecture, WORKLOG, HANDOFF and DECISIONS with verified behavior and limits.
+- [x] Commit scoped functional changes in Chinese; deliver screenshot and build evidence.
