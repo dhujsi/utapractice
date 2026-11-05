@@ -109,6 +109,11 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (savedInstanceState != null) {
+            pendingImportKind = savedInstanceState.getString("pending_import_kind", "");
+            pendingImportSongName = savedInstanceState.getString("pending_import_song_name", "");
+            pendingImportArtist = savedInstanceState.getString("pending_import_artist", "");
+        }
         prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
         PowerManager powerManager = (PowerManager) getSystemService(Context.POWER_SERVICE);
@@ -141,6 +146,14 @@ public class MainActivity extends Activity {
         }
         startLocalAudioServer();
         webView.loadUrl(APP_ORIGIN + "/");
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        outState.putString("pending_import_kind", pendingImportKind);
+        outState.putString("pending_import_song_name", pendingImportSongName);
+        outState.putString("pending_import_artist", pendingImportArtist);
+        super.onSaveInstanceState(outState);
     }
 
     @Override
@@ -1618,10 +1631,10 @@ public class MainActivity extends Activity {
 
         JSONObject detail = readLocalSong(songName);
         if (targetSong.length() > 0 && !detail.optBoolean("has_audio", false) && !detail.optBoolean("remote_has_audio", false)) {
-            throw new IOException("Target song has no audio");
+            throw new IOException("这首歌尚未添加音频");
         }
         if (detail.optBoolean("has_lyrics", false)) {
-            throw new IOException("Target song already has lyrics");
+            throw new IOException("这首歌已有歌词，可从歌曲菜单编辑");
         }
 
         JSONObject importedDocument = null;
@@ -1658,7 +1671,7 @@ public class MainActivity extends Activity {
         return result;
     }
 
-    private JSONObject handleRenamePost(String name, JSONObject payload) throws Exception {
+    private synchronized JSONObject handleRenamePost(String name, JSONObject payload) throws Exception {
         String oldName = cleanSongName(name);
         String newName = cleanSongName(payload.optString("new_name", ""));
         if (oldName.isEmpty() || newName.isEmpty()) throw new IOException("新歌名不能为空");
@@ -1739,7 +1752,7 @@ public class MainActivity extends Activity {
         if (changed) writeJobsJson(jobs);
     }
 
-    private JSONObject handleDeletePost(String name) throws Exception {
+    private synchronized JSONObject handleDeletePost(String name) throws Exception {
         String songName = cleanSongName(name);
         if (songName.isEmpty()) throw new IOException("Song name is required");
         deleteIfExists(songJsonFile(songName));
@@ -1761,10 +1774,10 @@ public class MainActivity extends Activity {
     }
 
     private void openImportPicker(String kind, String songName, String artist, int requestCode, String mimeType) {
-        pendingImportKind = kind;
-        pendingImportSongName = songName;
-        pendingImportArtist = artist == null ? "" : artist.trim();
         runOnUiThread(() -> {
+            pendingImportKind = kind;
+            pendingImportSongName = songName == null ? "" : songName;
+            pendingImportArtist = artist == null ? "" : artist.trim();
             try {
                 Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
                 intent.addCategory(Intent.CATEGORY_OPENABLE);
@@ -1773,6 +1786,7 @@ public class MainActivity extends Activity {
                 startActivityForResult(intent, requestCode);
                 emitImport(kind, "selecting", "请选择文件");
             } catch (Exception error) {
+                clearPendingImport();
                 emitImport(kind, "failed", "打开文件选择器失败：" + error.getMessage());
             }
         });
@@ -1783,11 +1797,20 @@ public class MainActivity extends Activity {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode != REQUEST_IMPORT_AUDIO && requestCode != REQUEST_IMPORT_LYRICS) return;
         String kind = requestCode == REQUEST_IMPORT_AUDIO ? "audio" : "lyrics";
+        String songName = kind.equals(pendingImportKind) ? pendingImportSongName : "";
+        String artist = kind.equals(pendingImportKind) ? pendingImportArtist : "";
+        clearPendingImport();
         if (resultCode != RESULT_OK || data == null || data.getData() == null) {
             emitImport(kind, "cancelled", "已取消选择");
             return;
         }
-        handlePickedImportFile(kind, data.getData(), pendingImportSongName, pendingImportArtist);
+        handlePickedImportFile(kind, data.getData(), songName, artist);
+    }
+
+    private void clearPendingImport() {
+        pendingImportKind = "";
+        pendingImportSongName = "";
+        pendingImportArtist = "";
     }
 
     private void handlePickedImportFile(String kind, Uri uri, String requestedSongName, String requestedArtist) {
@@ -1800,7 +1823,7 @@ public class MainActivity extends Activity {
                 if (songName.isEmpty()) throw new IOException("无法从文件名识别歌曲名");
 
                 if ("audio".equals(kind)) {
-                    importAudioUri(uri, songName);
+                    importAudioUri(uri, songName, displayName);
                 } else {
                     importLyricsUri(uri, songName, displayName, requestedArtist);
                 }
@@ -1811,33 +1834,32 @@ public class MainActivity extends Activity {
         }).start();
     }
 
-    private void importAudioUri(Uri uri, String songName) throws Exception {
+    private synchronized void importAudioUri(Uri uri, String songName, String displayName) throws Exception {
         JSONObject detail = readLocalSong(songName);
-        if (detail.optBoolean("has_audio", false)) throw new IOException("Target song already has audio");
-        try (InputStream input = getContentResolver().openInputStream(uri)) {
-            if (input == null) throw new IOException("无法读取音频文件");
-            writeStream(audioFile(songName), input);
-        }
+        if (detail.optBoolean("has_audio", false)) throw new IOException("这首歌已有音频，不能重复导入");
         String mime = getContentResolver().getType(uri);
-        String audioMime = normalizeAudioMime(mime, "");
-        writeText(audioMimeSidecar(songName), audioMime);
-        detail.put("has_audio", true);
-        detail.put("audio_playable", true);
-        detail.put("audio_error", "");
-        detail.put("audio_size", audioFile(songName).length());
-        detail.put("audio_mime", audioMime);
-        upsertLocalSong(detail);
+        String audioMime = ImportFormats.audioMime(mime, displayName);
+        ImportFiles.importAudio(audioFile(songName), getContentResolver().openInputStream(uri),
+            new File[]{audioMimeSidecar(songName), songJsonFile(songName), songsListFile()}, size -> {
+                writeText(audioMimeSidecar(songName), audioMime);
+                detail.put("has_audio", true);
+                detail.put("audio_playable", true);
+                detail.put("audio_error", "");
+                detail.put("audio_size", size);
+                detail.put("audio_mime", audioMime);
+                upsertLocalSong(detail);
+            });
     }
 
-    private void importLyricsUri(Uri uri, String songName, String displayName, String requestedArtist) throws Exception {
+    private synchronized void importLyricsUri(Uri uri, String songName, String displayName, String requestedArtist) throws Exception {
         JSONObject detail = readLocalSong(songName);
-        if (detail.optBoolean("has_lyrics", false)) throw new IOException("Target song already has lyrics");
+        if (detail.optBoolean("has_lyrics", false)) throw new IOException("这首歌已有歌词，可从歌曲菜单编辑");
         String raw;
         try (InputStream input = getContentResolver().openInputStream(uri)) {
             if (input == null) throw new IOException("无法读取歌词文件");
-            raw = new String(readAll(input), StandardCharsets.UTF_8).trim();
+            raw = ImportFormats.lyricsText(readAll(input));
         }
-        String lowerName = displayName == null ? "" : displayName.toLowerCase();
+        String lowerName = displayName == null ? "" : displayName.toLowerCase(Locale.ROOT);
         String lyricsType = lowerName.endsWith(".json") ? "json" : "lrc";
         JSONObject importedDocument = null;
         JSONArray lyrics;
@@ -1860,7 +1882,7 @@ public class MainActivity extends Activity {
         detail.put("lyrics", lyrics);
         detail.put("has_lyrics", true);
         detail.put("lyrics_type", "json");
-        upsertLocalSong(detail);
+        ImportFiles.update(new File[]{songJsonFile(songName), songsListFile()}, () -> upsertLocalSong(detail));
     }
 
     private void applyImportedMetadata(JSONObject detail, JSONObject imported, String requestedArtist) throws Exception {
@@ -1937,7 +1959,12 @@ public class MainActivity extends Activity {
         if (!file.exists()) return new JSONArray();
         try (InputStream input = new FileInputStream(file)) {
             String raw = new String(readAll(input), StandardCharsets.UTF_8);
-            return new JSONArray(raw);
+            JSONArray songs = new JSONArray(raw);
+            for (int index = 0; index < songs.length(); index++) {
+                JSONObject song = songs.optJSONObject(index);
+                if (song != null) refreshLocalAudioState(song);
+            }
+            return songs;
         } catch (Exception error) {
             return new JSONArray();
         }
@@ -2192,8 +2219,7 @@ public class MainActivity extends Activity {
         if (!detail.has("learned")) detail.put("learned", false);
         if (!detail.has("range")) detail.put("range", "");
         if (!detail.has("saved_key")) detail.put("saved_key", 0);
-        detail.put("has_audio", detail.optBoolean("has_audio", false) || audioFile(name).exists());
-        if (detail.optBoolean("has_audio", false) && !detail.has("audio_playable")) detail.put("audio_playable", true);
+        refreshLocalAudioState(detail);
         if (!detail.has("audio_error")) detail.put("audio_error", "");
         detail.put("has_lyrics", detail.optBoolean("has_lyrics", false) || detail.optJSONArray("lyrics") != null && detail.optJSONArray("lyrics").length() > 0);
         if (!detail.optBoolean("has_lyrics", false)) detail.put("lyrics_type", JSONObject.NULL);
@@ -2210,8 +2236,7 @@ public class MainActivity extends Activity {
         if (!detail.has("album")) detail.put("album", "");
         if (!detail.has("source")) detail.put("source", new JSONObject());
         detail.put("schema_version", 1);
-        detail.put("has_audio", detail.optBoolean("has_audio", false) || audioFile(name).exists());
-        if (detail.optBoolean("has_audio", false) && !detail.has("audio_playable")) detail.put("audio_playable", true);
+        refreshLocalAudioState(detail);
         if (!detail.has("audio_error")) detail.put("audio_error", "");
         if (!detail.has("lyrics")) detail.put("lyrics", new JSONArray());
         JSONArray lyrics = detail.optJSONArray("lyrics");
@@ -2235,6 +2260,17 @@ public class MainActivity extends Activity {
         }
         if (!replaced) next.put(summary);
         writeSongsListJson(next);
+    }
+
+    private void refreshLocalAudioState(JSONObject song) throws Exception {
+        boolean hasAudio = ImportFiles.hasAudio(audioFile(song.optString("name", "")));
+        song.put("has_audio", hasAudio);
+        if (!hasAudio) {
+            song.put("audio_playable", false);
+            song.put("audio_size", 0);
+        } else if (!song.has("audio_playable")) {
+            song.put("audio_playable", true);
+        }
     }
 
     private JSONObject songSummary(JSONObject detail) throws Exception {

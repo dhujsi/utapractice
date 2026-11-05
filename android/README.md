@@ -50,8 +50,12 @@ android/app/build/outputs/apk/debug/app-debug.apk
 
 这是 debug 签名包，适合自己安装测试；正式分发需要 release 签名。
 
+原生导入单元测试：在仓库根目录运行 `./android/gradlew -p android testDebugUnitTest`。使用真实临时文件验证空输入、异常回滚、已有文件保护与重试，并检查 BOM / MIME 转换。实际文件选择器测试用独立 [DocumentsProvider 素材 APK](../tests/android-fixtures/README.md)，验收后卸载。
+
 ## 真机 UI 调试
 
 只在 debug 包开启 WebView 调试。用 `adb -s <目标序列号> shell pidof com.utapractice.app` 取得 PID，再转发 `localabstract:webview_devtools_remote_<PID>` 进行 DOM/控制台检查；截图用同一序列号的 `adb exec-out screencap -p`。多台手机连接时始终指定 `-s`。安装重启后需要重新获取 PID。
 
 真机验收应检查实际 WebView 版本、触摸歌词跳转、键盘遮挡、长标题及横屏；桌面浏览器通过不代表 APK 已通过。详情见 [米 6 验收记录](../docs/qa/mi6-0.2.1.md)。
+
+0.2.2 的导入与进程回收测试见 [原生导入验收](../docs/qa/mi6-0.2.2.md)。

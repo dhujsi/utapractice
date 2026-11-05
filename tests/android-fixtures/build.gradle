@@ -1,0 +1,12 @@
+plugins { id "com.android.application" version "8.5.2" }
+android {
+    namespace "com.utapractice.fixtures"
+    compileSdk 35
+    defaultConfig {
+        applicationId "com.utapractice.fixtures"
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName "1.0"
+    }
+}

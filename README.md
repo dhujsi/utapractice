@@ -160,6 +160,8 @@ Android 构建需要 Node.js 20+（先运行 `npm ci`）、JDK 17 和包含 API 
 ./android/gradlew -p android assembleDebug
 ```
 
+原生导入的文件提交、异常回滚和格式识别测试：`./android/gradlew -p android testDebugUnitTest`。实际系统选择器验收可使用独立的 [测试素材来源](tests/android-fixtures/README.md)，不会打入正式 APK。
+
 Windows 使用 `android\gradlew.bat -p android assembleDebug`。APK 输出为 `android/app/build/outputs/apk/debug/app-debug.apk`。构建前的 `syncWebAppAssets` 会打包共享 HTML 和全部静态资源，并通过锁定的 esbuild 将应用脚本转换为 Chromium 74 语法；生成目录由单个任务管理，避免增量构建混入旧脚本。页面改动需要重新构建 APK。安装 debug 包后应补充真机播放、后台与锁屏检查。
 
 ## 安全边界
@@ -169,3 +171,5 @@ Windows 使用 `android\gradlew.bat -p android assembleDebug`。APK 输出为 `a
 更详细的架构约束见 [架构说明](docs/architecture.md)，APK 合约见 [APK 本地后端](docs/apk-local-backend.md)。
 
 米 6（Android 9 / WebView 74）真机 UI 验收和已知边界见 [验收记录](docs/qa/mi6-0.2.1.md)。debug 包支持 WebView 调试，release 包不主动开启调试。
+
+0.2.2 补充了原生文件选择、空文件重试、BOM 歌词与 Activity 回收后的实际验收，见 [原生导入记录](docs/qa/mi6-0.2.2.md)。

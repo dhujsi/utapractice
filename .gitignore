@@ -31,3 +31,5 @@ output/playwright/
 # Generated device QA artifacts
 dist/qa-mi6-*/
 dist/*-screenshots.zip
+tests/android-fixtures/.gradle/
+tests/android-fixtures/build/

@@ -1,5 +1,11 @@
 # 技术决策
 
+## 2026-11-05：原生导入分离文件准备与提交，使用独立文档来源验收
+
+将可独立验证的流复制和多文件异常回滚放到纯 Java `ImportFiles`，BOM / MIME 识别放到 `ImportFormats`。音频流关闭且非空后才提交，已有有效音频不覆盖；后续元数据写入失败恢复原文件。导入、改名和删除持有相同的 Activity 写锁。此选择保障可捕获异常后的重试，不承诺多文件提交抗断电或进程强杀。
+
+待导入的歌曲关联、歌手和类型通过 savedInstanceState 恢复。原生选择器仍为单选。另建不参与正式构建的 `tests/android-fixtures` DocumentsProvider，仅提供自制素材，使用系统选择器真实点击完成验收；不在正式桥接中加入绕过文件选择器的调试接口。
+
 ## 2026-11-05：以米 6 现有 WebView 74 为 APK 兼容基线
 
 真机启动暴露 optional chaining / nullish 语法错误、缺失 DOM API 和 CSS 能力。保留现代共享源码，在单个 Gradle `syncWebAppAssets` 任务中调用锁定版本的 esbuild 转换应用脚本为 Chrome 74；保持 classic script 的加载顺序和共享词法变量。生成器只清理专属输出中的资源，约束输出路径，避免增量构建保留过期脚本。测试递归解析包括 vendor 在内的全部 APK 脚本，并验证资源重新生成。
