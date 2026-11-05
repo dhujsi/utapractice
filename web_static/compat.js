@@ -25,16 +25,5 @@
     document.body.appendChild(flex);
     document.documentElement.classList.toggle("no-flex-gap", flex.scrollHeight !== 3);
     document.body.removeChild(flex);
-    if (window.CSS && CSS.supports("aspect-ratio", "1")) return;
-    document.documentElement.classList.add("legacy-sizing");
-    var halo = document.querySelector(".record-halo");
-    if (!halo) return;
-    function sizeRecord() {
-      var bounds = halo.getBoundingClientRect();
-      if (bounds.width && bounds.height) halo.style.setProperty("--vinyl-size", Math.floor(Math.min(bounds.width * .9, bounds.height, 370)) + "px");
-    }
-    if (window.ResizeObserver) new ResizeObserver(sizeRecord).observe(halo);
-    window.addEventListener("resize", sizeRecord);
-    sizeRecord();
   });
 })();

@@ -770,7 +770,7 @@ function lineText(line) {
 }
 
 function renderLyrics() {
-  els.lyrics.className = `lyrics align-${state.align}`;
+  els.lyrics.className = `lyrics align-${state.align}${state.lyrics.length ? "" : " empty-lyrics"}`;
   els.lyrics.innerHTML = "";
   state.activeLine = null;
   state.lyricNodes = [];
@@ -778,7 +778,16 @@ function renderLyrics() {
   if (!state.lyrics.length) {
     const empty = document.createElement("div");
     empty.className = "empty-state";
-    empty.textContent = "这首歌还没有歌词";
+    const message = document.createElement("span");
+    message.textContent = "这首歌还没有歌词";
+    empty.append(message);
+    if (state.current) {
+      const add = document.createElement("button");
+      add.type = "button";
+      add.dataset.lyricsAction = state.current.has_lyrics ? "edit" : "import";
+      add.textContent = state.current.has_lyrics ? "编辑歌词" : "添加歌词";
+      empty.append(add);
+    }
     els.lyrics.append(empty);
     return;
   }
@@ -963,7 +972,7 @@ async function loadSong(name, { play = false, time = 0, rate } = {}) {
   els.practiceSongStatus.textContent = !audioPlayable(song) ? (song.has_audio ? "音频格式暂不支持，仍可查看歌词" : "仅有歌词，可以稍后添加音频") : "";
   els.songPanel.hidden = false;
   els.settingsPanel.hidden = false;
-  els.songTitle.textContent = `♫ ${songLabel(song)}`;
+  els.songTitle.textContent = songTitle(song);
   const canPlay = audioPlayable(song);
   els.songAvailability.textContent = songAvailabilityText(song);
   els.keySlider.value = String(song.saved_key || 0);
@@ -1061,9 +1070,8 @@ window.UtaPracticeKeepAliveTick = () => {
   syncAndroidLoopKeepAlive();
 };
 
-async function saveMeta(patch, message) {
-  if (!state.current) return;
-  const name = state.current.name;
+async function saveMeta(patch, message, name = state.current?.name) {
+  if (!name) return;
   const result = await requestJson(`/api/songs/${encodeURIComponent(name)}/meta`, {
     method: "POST",
     body: JSON.stringify(patch),

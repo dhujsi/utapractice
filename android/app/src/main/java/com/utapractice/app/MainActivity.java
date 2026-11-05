@@ -224,8 +224,8 @@ public class MainActivity extends Activity {
     private void configureSystemBars(boolean playerOpen) {
         Window window = getWindow();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-            window.setStatusBarColor(Color.parseColor(playerOpen ? "#21252a" : "#ffffff"));
-            window.setNavigationBarColor(Color.parseColor(playerOpen ? "#121519" : "#ffffff"));
+            window.setStatusBarColor(Color.parseColor(playerOpen ? "#303034" : "#ffffff"));
+            window.setNavigationBarColor(Color.parseColor(playerOpen ? "#1d1e21" : "#ffffff"));
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             window.setDecorFitsSystemWindows(true);

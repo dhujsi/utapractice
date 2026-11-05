@@ -86,7 +86,9 @@ for key, title, audio in [('alpha','晨间练习',True),('beta','夜色中的歌
   for (let i = 0; i < 5; i++) await page.keyboard.press("ArrowRight");
   assert.ok(await page.locator("#audio").evaluate((audio) => audio.currentTime > 0 && audio.paused));
   pass("keyboard seek updates time without resuming paused audio");
-  await page.locator('#playerStageTabs [data-stage="lyrics"]').click();
+  assert.equal(await page.locator("#lyricsStage").isVisible(), true, "selecting a track opens lyrics directly");
+  assert.equal(await page.locator("#playerStageTabs").count(), 0, "player has no separate record/lyrics mode");
+  assert.equal(await page.locator("#playerView #markLearned").count(), 0, "learning state is a secondary song action");
   assert.equal(await page.locator("#lyricsStage").isVisible(), true);
   await page.locator(".lyric-line").nth(2).focus();
   await page.keyboard.press("Enter");
@@ -124,6 +126,14 @@ for key, title, audio in [('alpha','晨间练习',True),('beta','夜色中的歌
   assert.equal(await page.locator("#queueDialog").isVisible(), false);
   assert.equal(await page.locator("#libraryView").isVisible(), true);
   pass("metadata updates reach paused player and browser Back closes its sheet");
+  await page.locator('.library-item[data-song-name="beta"] .library-item-more').click();
+  await page.locator("#markLearned").click();
+  await page.waitForSelector('.library-item[data-song-name="beta"] .song-badge');
+  assert.equal(await page.locator('.library-item[data-song-name="alpha"] .song-badge').count(), 1, "marking another song must preserve the current song's state");
+  assert.equal(await page.locator("#miniTitle").textContent(), "晨间练习");
+  assert.equal(await page.locator("#audio").evaluate((a) => a.paused), true);
+  await page.locator("#closeSongMenu").click();
+  pass("song menu updates its own learning state without switching the current track");
   await page.locator('.library-item[data-song-name="beta"] .library-item-more').click();
   await page.locator("#menuPlayNext").click();
   await page.locator("#miniOpen").click();
@@ -255,7 +265,9 @@ for key, title, audio in [('alpha','晨间练习',True),('beta','夜色中的歌
   await readingPage.close();
   await page.setViewportSize({ width: 360, height: 616 });
   await page.evaluate(() => window.UtaShell.selectSong("alpha", { play: false }));
-  await page.locator('#playerStageTabs [data-stage="lyrics"]').click();
+  assert.equal(await page.locator("#lyricsStage").isVisible(), true, "selecting a track opens lyrics directly");
+  assert.equal(await page.locator("#playerStageTabs").count(), 0, "player has no separate record/lyrics mode");
+  assert.equal(await page.locator("#playerView #markLearned").count(), 0, "learning state is a secondary song action");
   await page.waitForFunction(() => document.getElementById("audio").readyState >= 1);
   await wait(150); // Let the pane-opening frame center the restored active line first.
   await page.evaluate(() => {
@@ -280,28 +292,76 @@ for key, title, audio in [('alpha','晨间练习',True),('beta','夜色中的歌
   await page.locator("#playButton").click();
   await page.locator("#resumeLyrics").click();
   pass("touching a lyric seeks without an overlay stealing the tap; swiping reveals resume");
-  await page.locator('#playerStageTabs [data-stage="record"]').click();
+  await page.locator("#playerBack").click();
   await page.locator("#audio").evaluate((audio) => { audio.currentTime = 18; });
-  await page.locator('#playerStageTabs [data-stage="lyrics"]').click();
+  assert.ok(await page.evaluate(() => {
+    const mini = document.getElementById("miniPlayer").getBoundingClientRect();
+    const nav = document.getElementById("bottomNav").getBoundingClientRect();
+    return mini.bottom + 7 <= nav.top;
+  }), "mini-player must leave a visible gap above navigation");
+  assert.ok(await page.locator("#miniPlay").evaluate((button) => {
+    const b = button.getBoundingClientRect(), icon = button.querySelector("svg").getBoundingClientRect();
+    return Math.abs(b.x + b.width / 2 - icon.x - icon.width / 2) <= .5 && Math.abs(b.y + b.height / 2 - icon.y - icon.height / 2) <= .5;
+  }), "mini-player icon must be centered in its touch target");
+  await page.locator("#miniOpen").click();
   await page.waitForFunction(() => {
     const active = document.querySelector("#lyrics .active").getBoundingClientRect();
     const pane = document.getElementById("lyrics").getBoundingClientRect();
     return active.top >= pane.top && active.bottom <= pane.bottom;
   });
-  pass("opening the lyrics pane centers the active line after playback in record view");
-  await page.locator('#playerStageTabs [data-stage="record"]').click();
-  await page.locator("#recordTitle").evaluate((node) => { node.textContent = "夜色中的歌 — 一首用于检查长标题的练习曲".repeat(3); });
-  for (const size of [{ width: 360, height: 616 }, { width: 640, height: 336 }]) {
+  pass("reopening the lyrics player centers the current line and mini-player icons stay centered");
+  await page.locator("#playerTitle").evaluate((node) => { node.textContent = "夜色中的歌 — 一首用于检查长标题的练习曲".repeat(3); });
+  for (const size of [{ width: 360, height: 616 }, { width: 640, height: 336 }, { width: 1024, height: 600 }, { width: 360, height: 480 }]) {
     await page.setViewportSize(size);
     assert.ok(await page.evaluate(() => {
-      const stage = document.getElementById("playerStage").getBoundingClientRect();
-      const copy = document.querySelector(".record-copy").getBoundingClientRect();
-      const tabs = document.getElementById("playerStageTabs").getBoundingClientRect();
-      return copy.right <= stage.right + 1 && copy.bottom <= tabs.top + 1 && tabs.bottom <= innerHeight;
-    }), `record controls overflow at ${size.width}x${size.height}`);
+      const title = document.getElementById("playerTitle").getBoundingClientRect();
+      const heading = document.querySelector(".player-heading").getBoundingClientRect();
+      const pane = document.getElementById("lyrics").getBoundingClientRect();
+      const controls = document.getElementById("playerTransport").getBoundingClientRect();
+      const tools = document.getElementById("floatingControls").getBoundingClientRect();
+      const clearOfTools = pane.bottom <= tools.top + 1 || pane.right <= tools.left + 1;
+      return title.left >= heading.left - 1 && title.right <= heading.right + 1 && pane.width > 0 && pane.height >= Math.min(innerHeight * .5, 200) && controls.bottom <= innerHeight && controls.right <= innerWidth && clearOfTools;
+    }), `lyrics/header/transport overflow at ${size.width}x${size.height}`);
+    if (size.width === 360 && size.height === 616) assert.ok(await page.locator("#lyrics").evaluate((p) => p.getBoundingClientRect().height >= 340), "lyrics receive the main area of a short mobile screen");
+    await page.waitForFunction(() => {
+      const active = document.querySelector("#lyrics .active").getBoundingClientRect();
+      const pane = document.getElementById("lyrics").getBoundingClientRect();
+      return Math.abs(active.y + active.height / 2 - pane.y - pane.height / 2) <= 2;
+    }, null, { timeout: 2000 });
   }
-  pass("long record titles fit Mi 6 portrait and landscape without overlapping controls");
+  pass("lyrics stay clear of controls with long titles in portrait, landscape and desktop");
   await touch.detach();
+  fs.copyFileSync(path.join(data, "songs/alpha.wav"), path.join(data, "songs/waiting.wav"));
+  await page.setViewportSize({ width: 360, height: 616 });
+  await page.reload();
+  await page.locator('.library-item[data-song-name="waiting"] .library-item-main').click();
+  await page.waitForSelector("#lyrics .empty-state");
+  assert.equal(await page.getByRole("button", { name: "添加歌词", exact: true }).isVisible(), true, "empty lyrics must offer a direct way to add them");
+  assert.ok(await page.locator("#lyrics button").evaluate((button) => {
+    const b = button.getBoundingClientRect(), pane = button.closest(".lyrics").getBoundingClientRect();
+    return b.height >= 44 && b.top >= pane.top && b.bottom <= pane.bottom;
+  }), "empty-state action must fit within the lyrics area");
+  await page.getByRole("button", { name: "添加歌词", exact: true }).click();
+  assert.equal(await page.locator("#importDialog").isVisible(), true);
+  assert.equal(await page.locator("#lyricsTargetSongSelect").inputValue(), "waiting", "import must target the song that opened the empty player");
+  await page.locator("#lyricsTextInput").fill("[00:00.00]现在有歌词了");
+  await page.locator("#saveLyricsText").click();
+  await page.waitForFunction(() => document.getElementById("lyrics").textContent.includes("现在有歌词了"));
+  await page.locator("#closeImport").click();
+  assert.equal(await page.locator("#playerTitle").textContent(), "waiting");
+  assert.equal(fs.existsSync(path.join(data, "songs/waiting.wav")), true);
+  pass("empty lyrics offer an import action that saves to the same song and preserves its audio");
+  const emptyDocument = JSON.parse(fs.readFileSync(path.join(data, "songs/waiting.json"), "utf8"));
+  emptyDocument.lyrics = [];
+  fs.writeFileSync(path.join(data, "songs/waiting.json"), JSON.stringify(emptyDocument));
+  await page.reload();
+  await page.locator('.library-item[data-song-name="waiting"] .library-item-main').click();
+  await page.getByRole("button", { name: "编辑歌词", exact: true }).click();
+  await page.locator("#lyricsEditor").fill(JSON.stringify([{ time: 0, original_html: "修复空歌词文档" }]));
+  await page.locator("#saveLyrics").click();
+  await page.waitForFunction(() => document.getElementById("lyrics").textContent.includes("修复空歌词文档"));
+  assert.equal(await page.locator("#lyricsDialog").isVisible(), false);
+  pass("an existing empty lyrics document opens the editor instead of a conflicting new import");
   assert.deepEqual(errors, []);
   await page.close();
   fs.rmSync(path.join(data, "songs"), { recursive: true });

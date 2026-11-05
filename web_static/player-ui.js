@@ -4,13 +4,13 @@
   const core = window.UtaPlayer;
   const byId = (id) => document.getElementById(id);
   const ui = {
-    queue: [], mode: "sequence", stage: "record", filter: "all", menuSong: null,
+    queue: [], mode: "sequence", filter: "all", menuSong: null,
     returnPage: "library", requestedName: null, ready: false, restoring: false,
     lastSavedAt: 0, scrubbing: false, lastFocus: null, libraryError: "", selectionId: 0,
   };
   const modeLabels = { sequence: "顺序播放", "repeat-all": "列表循环", "repeat-one": "单曲循环", shuffle: "随机播放" };
   const paths = {
-    play: '<path d="m9 5 11 7-11 7Z" fill="currentColor" stroke="none"/>',
+    play: '<path d="M8 5v14l11-7Z" fill="currentColor" stroke="none"/>',
     pause: '<path d="M8 5v14M16 5v14" stroke-width="4"/>',
     more: '<circle cx="5" cy="12" r="1.5" fill="currentColor"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><circle cx="19" cy="12" r="1.5" fill="currentColor"/>',
     close: '<path d="m6 6 12 12M18 6 6 18"/>',
@@ -33,7 +33,7 @@
     const pending = currentAudioIntent();
     core.writeSession(storage(), {
       name: state.current?.name || null, time: pending?.time ?? els.audio.currentTime ?? 0,
-      rate: pending?.rate ?? els.audio.playbackRate, queue: ui.queue, mode: ui.mode, stage: ui.stage,
+      rate: pending?.rate ?? els.audio.playbackRate, queue: ui.queue, mode: ui.mode, stage: "lyrics",
       displayMode: state.displayMode, showRuby: state.showRuby, align: state.align,
     });
   }
@@ -61,27 +61,8 @@
     if (history && previous !== page) window.history.pushState({ uta: true, page, depth: (window.history.state?.depth || 0) + 1 }, "", `#${page}`);
     if (page === "settings") loadJobs().then(scheduleJobPollingIfNeeded).catch((error) => showToast(error.message));
     updatePlayer();
-    if (page === "practice" && ui.stage === "lyrics" && state.followLyrics) requestAnimationFrame(scrollToActiveLyric);
+    if (page === "practice" && state.followLyrics) requestAnimationFrame(scrollToActiveLyric);
     if (focus) (byId(page === "practice" ? "playerBack" : page === "search" ? "searchHeading" : page === "settings" ? "settingsHeading" : "libraryHeading"))?.focus({ preventScroll: true });
-  }
-
-  function setStage(stage) {
-    ui.stage = stage === "lyrics" ? "lyrics" : "record";
-    if (byId("recordStage")) byId("recordStage").hidden = ui.stage !== "record";
-    if (byId("lyricsStage")) byId("lyricsStage").hidden = ui.stage !== "lyrics";
-    els.playerView.dataset.stage = ui.stage;
-    byId("playerStageTabs")?.querySelectorAll("[data-stage]").forEach((button) => {
-      const selected = button.dataset.stage === ui.stage;
-      button.classList.toggle("active", selected);
-      button.setAttribute("aria-selected", String(selected));
-      button.tabIndex = selected ? 0 : -1;
-    });
-    if (ui.stage === "lyrics") {
-      highlightCurrentLyric();
-      // The active line may have changed while this pane was hidden.
-      if (state.followLyrics) requestAnimationFrame(scrollToActiveLyric);
-    }
-    saveSession(true);
   }
 
   function visibleSongs() {
@@ -96,9 +77,6 @@
   function coverFor(song) {
     const cover = document.createElement("span");
     cover.className = "song-cover";
-    let hash = 0;
-    for (const char of song.name) hash = (hash * 31 + char.codePointAt(0)) | 0;
-    cover.style.setProperty("--cover-hue", String(Math.abs(hash) % 360));
     cover.textContent = Array.from(songTitle(song))[0] || "♪";
     cover.setAttribute("aria-hidden", "true");
     return cover;
@@ -181,7 +159,6 @@
       const song = await loadSong(name, { play, time, rate });
       if (!song || ui.selectionId !== selectionId) return;
       if (ensureQueued && audioPlayable(song) && !ui.queue.includes(name)) ui.queue.push(name);
-      if (!audioPlayable(song)) setStage("lyrics");
       updatePlayer();
       renderLibrary();
       renderQueue();
@@ -237,7 +214,7 @@
     if (slider) slider.disabled = !valid;
     if (!ui.scrubbing) text("currentTime", formatTime(current));
     text("totalTime", valid ? formatTime(duration) : "--:--");
-    for (const id of ["miniProgress", "continueProgress"]) if (byId(id)) byId(id).style.width = `${progress}%`;
+    for (const id of ["miniProgress"]) if (byId(id)) byId(id).style.width = `${progress}%`;
     updateMediaPosition();
   }
 
@@ -245,28 +222,28 @@
     const song = state.current;
     const title = song ? songTitle(song) : "还没有选择歌曲";
     const artist = song ? songArtist(song) || "未知歌手" : "从我的音乐开始";
-    for (const id of ["playerTitle", "recordTitle", "miniTitle", "continueTitle"]) text(id, title);
-    for (const id of ["playerArtist", "recordArtist", "miniArtist", "continueArtist"]) text(id, artist);
+    for (const id of ["playerTitle", "miniTitle"]) text(id, title);
+    for (const id of ["playerArtist", "miniArtist"]) text(id, artist);
     const playing = Boolean(song && isPlaying());
     const playable = audioPlayable(song);
     els.appShell.classList.toggle("is-playing", playing);
     els.playerView.classList.toggle("is-playing", playing);
-    for (const id of ["playButton", "miniPlay", "continuePlay"]) {
+    text("miniCover", Array.from(title)[0] || "♪");
+    for (const id of ["playButton", "miniPlay"]) {
       const button = byId(id);
       if (!button) continue;
-      button.innerHTML = icon(playing ? "pause" : "play");
+      const playbackIcon = playing ? "pause" : "play";
+      if (button.dataset.playbackIcon !== playbackIcon) {
+        button.innerHTML = icon(playbackIcon);
+        button.dataset.playbackIcon = playbackIcon;
+      }
       button.setAttribute("aria-label", playing ? "暂停" : "播放");
       button.disabled = !playable;
     }
     if (byId("miniPlayer")) byId("miniPlayer").hidden = !song || state.page === "practice";
-    if (byId("continueCard")) byId("continueCard").hidden = !song;
     els.appShell.classList.toggle("has-mini-player", Boolean(song && state.page !== "practice"));
-    if (byId("markLearned")) {
-      byId("markLearned").disabled = !song;
-      byId("markLearned").classList.toggle("active", Boolean(song?.learned));
-      byId("markLearned").setAttribute("aria-pressed", String(Boolean(song?.learned)));
-      byId("markLearned").setAttribute("aria-label", song?.learned ? "取消已学会" : "标记已学会");
-    }
+    const menuTarget = byId("songMenuDialog")?.open && ui.menuSong ? songByName(ui.menuSong.name) || ui.menuSong : song;
+    updateLearnedAction(menuTarget);
     for (const id of ["prevTrack", "nextTrack", "openQueue"]) if (byId(id)) byId(id).disabled = !ui.queue.length;
     const mode = byId("playMode");
     if (mode) {
@@ -326,9 +303,20 @@
     byId("queueList")?.replaceChildren(fragment);
   }
 
+  function updateLearnedAction(song) {
+    const button = byId("markLearned");
+    if (!button) return;
+    button.disabled = !song;
+    button.classList.toggle("active", Boolean(song?.learned));
+    button.setAttribute("aria-pressed", String(Boolean(song?.learned)));
+    button.setAttribute("aria-label", song?.learned ? "取消已学会" : "标记已学会");
+    text("markLearnedText", song?.learned ? "取消已学会" : "标记已学会");
+  }
+
   function openSongMenu(song) {
     if (!song) return;
     ui.menuSong = song;
+    updateLearnedAction(song);
     text("songMenuTitle", songTitle(song));
     if (byId("menuPlayNext")) byId("menuPlayNext").disabled = !audioPlayable(song);
     if (byId("menuAnnotate")) byId("menuAnnotate").disabled = !song.has_lyrics;
@@ -391,7 +379,7 @@
     const saved = core.readSession(storage());
     ui.restoring = true;
     if (saved) {
-      ui.mode = saved.mode; ui.stage = saved.stage;
+      ui.mode = saved.mode;
       state.displayMode = saved.displayMode; state.showRuby = saved.showRuby; state.align = saved.align;
       els.displayMode.value = state.displayMode; els.rubyToggle.checked = state.showRuby;
       els.alignGroup.querySelectorAll("[data-align]").forEach((button) => button.classList.toggle("active", button.dataset.align === state.align));
@@ -400,7 +388,7 @@
     const initialPage = ["search", "settings"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "library";
     navigate(initialPage, { history: false });
     window.history.replaceState({ uta: true, page: initialPage, depth: 0 }, "", `#${initialPage}`);
-    setStage(ui.stage);
+    if (state.followLyrics) requestAnimationFrame(scrollToActiveLyric);
     installMediaSession();
     loadSettings().catch((error) => { text("aiSettingsStatus", `设置载入失败：${error.message}`); });
     loadJobs().then(scheduleJobPollingIfNeeded).catch(() => {});
@@ -429,18 +417,10 @@
   });
   on("miniOpen", "click", () => navigate("practice", { focus: true }));
   on("miniPlay", "click", togglePlayback);
-  on("continuePlay", "click", () => { navigate("practice"); togglePlayback(); });
   on("prevTrack", "click", () => advance(-1));
   on("nextTrack", "click", () => advance(1));
   for (const id of ["miniQueue", "openQueue"]) on(id, "click", () => { renderQueue(); openSheet("queueDialog"); });
   on("playMode", "click", () => { ui.mode = core.MODES[(core.MODES.indexOf(ui.mode) + 1) % core.MODES.length]; updatePlayer(); showToast(modeLabels[ui.mode]); saveSession(true); });
-  on("playerStageTabs", "click", (event) => { const button = event.target.closest("[data-stage]"); if (button) setStage(button.dataset.stage); });
-  on("playerStageTabs", "keydown", (event) => {
-    if (!["ArrowLeft", "ArrowRight"].includes(event.key)) return;
-    event.preventDefault(); setStage(ui.stage === "record" ? "lyrics" : "record");
-    byId("playerStageTabs")?.querySelector('[aria-selected="true"]')?.focus();
-  });
-  on("recordStage", "click", () => setStage("lyrics"));
   on("libraryFilters", "click", (event) => {
     const button = event.target.closest("[data-library-filter]");
     if (!button) return;
@@ -452,12 +432,29 @@
   on("openImport", "click", () => { setImportPanel("audio"); openSheet("importDialog"); });
   document.querySelectorAll('[data-open="import"]').forEach((button) => button.addEventListener("click", () => { setImportPanel("audio"); openSheet("importDialog"); }));
   on("openPracticeSettings", "click", () => openSheet("practiceSettingsDialog"));
+  on("lyrics", "click", (event) => {
+    const action = event.target.closest("[data-lyrics-action]");
+    if (!action || !state.current) return;
+    if (action.dataset.lyricsAction === "edit") { els.editLyrics.click(); return; }
+    const song = state.current;
+    setImportPanel("lyrics");
+    renderLyricsTargetOptions();
+    const select = els.lyricsTargetSongSelect;
+    select.value = song.name;
+    updateLyricsUploadStatus();
+    updateLyricsTextStatus();
+    openSheet("importDialog");
+  });
   on("playerMore", "click", () => openSongMenu(state.current));
   on("markLearned", "click", async () => {
-    if (!state.current) return;
+    const song = byId("songMenuDialog")?.open && ui.menuSong ? songByName(ui.menuSong.name) || ui.menuSong : state.current;
+    if (!song) return;
     const button = byId("markLearned"); button.disabled = true;
-    try { await saveMeta({ learned: !state.current.learned }, state.current.learned ? "已移回练习中" : "已标记为学会"); els.learnedInput.checked = state.current.learned; renderLibrary(); }
-    catch (error) { showToast(error.message); }
+    try {
+      await saveMeta({ learned: !song.learned }, song.learned ? "已移回练习中" : "已标记为学会", song.name);
+      if (state.current?.name === song.name) els.learnedInput.checked = state.current.learned;
+      renderLibrary();
+    } catch (error) { showToast(error.message); }
     finally { updatePlayer(); }
   });
   const closers = { closeImport: "importDialog", closePracticeSettings: "practiceSettingsDialog", closeQueue: "queueDialog", closeSongMenu: "songMenuDialog" };
@@ -476,7 +473,7 @@
     ui.queue.splice(current + 1, 0, song.name);
     renderQueue(); updatePlayer(); saveSession(true); showToast("已加入下一首播放");
   }));
-  on("menuPractice", "click", () => withMenuSong(async (song) => { if (await ensureSelected(song)) { navigate("practice"); setStage("lyrics"); openSheet("practiceSettingsDialog"); } }));
+  on("menuPractice", "click", () => withMenuSong(async (song) => { if (await ensureSelected(song)) { navigate("practice"); openSheet("practiceSettingsDialog"); } }));
   on("menuEdit", "click", () => withMenuSong(async (song) => { if (await ensureSelected(song)) els.editLyrics.click(); }));
   on("menuAnnotate", "click", () => withMenuSong((song) => window.UtaLocalLyrics.openSong(song.name)));
   on("menuRename", "click", () => withMenuSong(async (song) => {
@@ -523,6 +520,9 @@
     renderLibrary(); renderQueue(); updatePlayer(); saveSession(true);
   });
   window.addEventListener("utapractice:playbackchange", updatePlayer);
+  window.addEventListener("resize", () => requestAnimationFrame(() => {
+    if (state.page === "practice" && state.followLyrics) scrollToActiveLyric();
+  }));
   for (const id of ["displayMode", "rubyToggle", "alignGroup", "learnedInput"]) on(id, id === "alignGroup" ? "click" : "change", () => { updatePlayer(); saveSession(true); });
   window.addEventListener("pagehide", () => saveSession(true));
   document.addEventListener("visibilitychange", () => { if (document.hidden) saveSession(true); });
@@ -540,7 +540,7 @@
     if (state.page !== "library") { goBack(); return true; }
     return false;
   }
-  window.UtaShell = { initialize, navigate, renderLibrary, updatePlayer, togglePlayback, selectSong, setStage, handleBack };
+  window.UtaShell = { initialize, navigate, renderLibrary, updatePlayer, togglePlayback, selectSong, handleBack };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", initialize, { once: true });
   else initialize();
 })();
