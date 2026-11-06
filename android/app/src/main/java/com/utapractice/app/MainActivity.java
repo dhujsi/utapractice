@@ -224,8 +224,8 @@ public class MainActivity extends Activity {
     private void configureSystemBars(boolean playerOpen) {
         Window window = getWindow();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-            window.setStatusBarColor(Color.parseColor(playerOpen ? "#303034" : "#ffffff"));
-            window.setNavigationBarColor(Color.parseColor(playerOpen ? "#1d1e21" : "#ffffff"));
+            window.setStatusBarColor(Color.parseColor(playerOpen ? "#5a5353" : "#f4f7fa"));
+            window.setNavigationBarColor(Color.parseColor(playerOpen ? "#2b2828" : "#f4f7fa"));
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             window.setDecorFitsSystemWindows(true);
@@ -408,6 +408,21 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void setPlayerAppearance(boolean playerOpen) {
             runOnUiThread(() -> configureSystemBars(playerOpen));
+        }
+
+        @JavascriptInterface
+        public void shareTrack(String text) {
+            if (text == null || text.trim().isEmpty() || text.length() > 2000) return;
+            runOnUiThread(() -> {
+                Intent send = new Intent(Intent.ACTION_SEND);
+                send.setType("text/plain");
+                send.putExtra(Intent.EXTRA_TEXT, text);
+                try {
+                    startActivity(Intent.createChooser(send, "分享歌曲信息"));
+                } catch (android.content.ActivityNotFoundException error) {
+                    android.widget.Toast.makeText(MainActivity.this, "没有可用的分享应用", android.widget.Toast.LENGTH_SHORT).show();
+                }
+            });
         }
 
         @JavascriptInterface

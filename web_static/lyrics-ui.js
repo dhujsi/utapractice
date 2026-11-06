@@ -45,6 +45,7 @@
     renderGenerated(result.lyrics);
     renderWarnings(result);
     byId("generatedResults").open = true;
+    window.UtaShell?.showLyricsWorkspace?.("generatedResults");
     byId("applyLocalRuby").hidden = false;
     byId("applyLocalRuby").disabled = result.annotatedCount === 0;
     status(`本地预览：${result.annotatedCount} 行已注音${result.warnings.length ? `，${result.warnings.length} 行保留原文，需校对` : ""}。尚未修改歌曲。`);

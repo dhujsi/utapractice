@@ -13,7 +13,7 @@ function downloadPreviewHarness() {
   const nodes = new Map();
   function element(id) {
     if (!nodes.has(id)) nodes.set(id, {
-      value: '', checked: false, hidden: false, disabled: false, textContent: '',
+      value: '', checked: false, hidden: false, disabled: false, textContent: '', dataset: {},
       listeners: new Map(), children: [],
       addEventListener(event, handler) { this.listeners.set(event, handler); },
       replaceChildren(...items) { this.children = items; },
@@ -38,6 +38,7 @@ function downloadPreviewHarness() {
   ].map((id) => [id, element(id)]));
   Object.assign(els, {
     previewReading: { checked: true }, download: {}, search: {}, quality: { value: 'standard' },
+    downloadStatus: element('downloadStatus'),
   });
   const context = vm.createContext({
     window: { UtaRuby: require('../web_static/lyrics-ruby.js') },
@@ -64,6 +65,7 @@ function downloadPreviewHarness() {
   vm.runInContext(app.slice(app.indexOf('function populateWorkspace('), app.indexOf('function renderPreview(')), context);
   vm.runInContext(fs.readFileSync('web_static/lyrics-ui.js', 'utf8'), context);
   const netease = fs.readFileSync('web_static/netease.js', 'utf8');
+  vm.runInContext(netease.slice(netease.indexOf('  function setDownloadStatus('), netease.indexOf('  function setNoScanStatus(')), context);
   vm.runInContext(netease.slice(netease.indexOf('  async function downloadSelected()'), netease.indexOf('  function setPlaylistStatus(')), context);
 
   function editDraft() {

@@ -1487,6 +1487,7 @@ function renderGenerated(lyrics) {
   }
   const results = document.getElementById("generatedResults");
   if (results) results.open = true;
+  window.UtaShell?.showLyricsWorkspace?.("generatedResults");
   for (const line of lyrics) {
     const item = document.createElement("div");
     item.className = "generated-row";
@@ -1543,6 +1544,7 @@ function populateWorkspace(workspace) {
   window.UtaLocalLyrics?.invalidate();
   const workshop = document.getElementById("lyricsWorkshop");
   if (workshop) workshop.open = true;
+  window.UtaShell?.showLyricsWorkspace?.("lyricsWorkshop");
   state.workspace.data = workspace;
   els.workspaceSongName.value = workspace.song_name || workspaceName();
   els.workspaceArtist.value = workspace.artist || "";
@@ -1560,6 +1562,7 @@ function renderPreview(preview) {
   window.UtaLocalLyrics?.invalidate();
   const workshop = document.getElementById("lyricsWorkshop");
   if (workshop) workshop.open = true;
+  window.UtaShell?.showLyricsWorkspace?.("lyricsWorkshop");
   state.workspace.preview = preview;
   els.workspaceOriginalLrc.value = preview.original_lrc || "";
   els.workspaceTranslationLrc.value = preview.translation_lrc || "";
@@ -1597,7 +1600,7 @@ async function selectSearchResult(index) {
 }
 
 async function searchAll() {
-  const songName = workspaceName();
+  const songName = (document.getElementById("searchQueryInput")?.value ?? workspaceName()).trim();
   if (!songName) {
     showToast("请先输入歌曲名");
     return;
@@ -1612,8 +1615,8 @@ async function searchAll() {
   try {
     const payload = {
       song_name: songName,
-      artist: els.workspaceArtist.value.trim(),
-      album: els.workspaceAlbum.value.trim(),
+      artist: (document.getElementById("searchArtistInput")?.value ?? els.workspaceArtist.value).trim(),
+      album: (document.getElementById("searchAlbumInput")?.value ?? els.workspaceAlbum.value).trim(),
       provider: els.workspaceProvider.value,
       duration:
         state.current?.name === songName && Number.isFinite(els.audio.duration) && els.audio.duration > 0
@@ -1626,12 +1629,9 @@ async function searchAll() {
     state.workspace.preview = null;
     renderSearchResults();
     clearGeneratedPreview();
-    if (state.workspace.results.length) {
-      await selectSearchResult(0);
-    }
     const errorCount = Object.keys(result.errors || {}).length;
     const doneMessage = state.workspace.results.length
-      ? `搜索完成，已默认选中第一条${errorCount ? `，${errorCount} 个来源失败` : ""}`
+      ? `找到 ${state.workspace.results.length} 条歌词${errorCount ? `，${errorCount} 个来源失败` : ""}`
       : errorCount
         ? `搜索完成，但 ${errorCount} 个来源均失败`
         : "没有找到歌词";

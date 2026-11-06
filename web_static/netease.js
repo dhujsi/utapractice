@@ -29,6 +29,7 @@
     previewReading: document.getElementById("neteasePreviewReading"),
     results: document.getElementById("neteaseResults"),
     resultStatus: document.getElementById("neteaseResultStatus"),
+    downloadStatus: document.getElementById("downloadStatus"),
     download: document.getElementById("neteaseDownload"),
     playlistInput: document.getElementById("neteasePlaylistInput"),
     playlistPreview: document.getElementById("neteasePlaylistPreview"),
@@ -88,6 +89,12 @@
   function setResultStatus(message, kind = "") {
     els.resultStatus.textContent = message;
     els.resultStatus.dataset.kind = kind;
+  }
+
+  function setDownloadStatus(message, kind = "") {
+    setResultStatus(message, kind);
+    els.downloadStatus.textContent = message;
+    els.downloadStatus.dataset.kind = kind;
   }
 
   function setNoScanStatus(message, kind = "") {
@@ -324,7 +331,8 @@
       node.classList.toggle("selected", nodeIndex === index);
     });
     els.download.disabled = false;
-    setResultStatus(`已选：${song.name}${song.artist ? ` · ${song.artist}` : ""}`);
+    setDownloadStatus(`已选：${song.name}${song.artist ? ` · ${song.artist}` : ""}`);
+    window.UtaShell?.openDownloadOptions?.(song.name);
   }
 
   async function search(queryOverride) {
@@ -342,8 +350,7 @@
       state.results = Array.isArray(payload.songs) ? payload.songs : [];
       renderResults();
       if (state.results.length) {
-        selectNeteaseResult(0);
-        setResultStatus(`找到 ${state.results.length} 首，已默认选第一首，可直接下载`);
+        setResultStatus(`找到 ${state.results.length} 首歌曲`);
       } else {
         setResultStatus("没有找到歌曲");
       }
@@ -362,7 +369,7 @@
   async function downloadSelected() {
     const song = state.results.find((item) => String(item.id) === String(state.selectedId));
     if (!song) {
-      setResultStatus("先选一首歌", "error");
+      setDownloadStatus("先选一首歌", "error");
       return;
     }
 
@@ -371,7 +378,7 @@
     els.download.disabled = true;
     els.search.disabled = true;
     try {
-      setResultStatus(`正在下载「${song.name}」到歌库...`);
+      setDownloadStatus(`正在下载「${song.name}」到歌库...`);
       const payload = await bridgeRequest("/api/netease/download", {
         method: "POST",
         body: JSON.stringify({
@@ -383,11 +390,11 @@
         }),
       });
       if (payload.skipped) {
-        setResultStatus(`「${payload.song_name}」音频已存在，已刷新歌词`, "success");
+        setDownloadStatus(`「${payload.song_name}」音频已存在，已刷新歌词`, "success");
       } else if (payload.overwritten) {
-        setResultStatus(`已覆盖下载：${payload.filename}`, "success");
+        setDownloadStatus(`已覆盖下载：${payload.filename}`, "success");
       } else {
-        setResultStatus(`已下载：${payload.filename}`, "success");
+        setDownloadStatus(`已下载：${payload.filename}`, "success");
       }
       if (payload.lyrics_translation_saved || payload.lyrics_roman_saved) {
         const parts = [];
@@ -402,9 +409,10 @@
         await loadSongs().catch(() => {});
       }
 
+      window.UtaShell?.closeDownloadOptions?.();
       if (withReading) {
         if (!payload.lyrics_saved && !payload.lyrics_existing && !payload.original_lrc) {
-          setResultStatus("没有拿到歌词，暂时无法预览注音", "error");
+          setDownloadStatus("没有拿到歌词，暂时无法预览注音", "error");
           return;
         }
         try {
@@ -417,18 +425,18 @@
             }),
           });
           if (window.UtaLocalLyrics.revision() !== readingRevision) {
-            setResultStatus("下载已完成。歌词草稿已修改，可从歌曲菜单重新打开本地注音", "success");
+            setDownloadStatus("下载已完成。歌词草稿已修改，可从歌曲菜单重新打开本地注音", "success");
             return;
           }
           window.UtaLocalLyrics.preview(workspace);
-          setResultStatus("本地注音预览已就绪，请检查后应用", "success");
+          setDownloadStatus("本地注音预览已就绪，请检查后应用", "success");
           showToast("本地预览完成，未调用 AI");
         } catch (error) {
-          setResultStatus(`本地注音预览失败：${error.message}`, "error");
+          setDownloadStatus(`本地注音预览失败：${error.message}`, "error");
         }
       }
     } catch (error) {
-      setResultStatus(error.message, "error");
+      setDownloadStatus(error.message, "error");
     } finally {
       els.download.disabled = false;
       els.search.disabled = false;

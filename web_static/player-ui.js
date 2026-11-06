@@ -6,18 +6,20 @@
   const ui = {
     queue: [], mode: "sequence", filter: "all", menuSong: null,
     returnPage: "library", requestedName: null, ready: false, restoring: false,
-    lastSavedAt: 0, scrubbing: false, lastFocus: null, libraryError: "", selectionId: 0,
+    lastSavedAt: 0, scrubbing: false, libraryError: "", selectionId: 0,
+    settingsDetail: null, settingsScroll: 0,
   };
   const modeLabels = { sequence: "顺序播放", "repeat-all": "列表循环", "repeat-one": "单曲循环", shuffle: "随机播放" };
+  const dialogOpeners = new WeakMap();
   const paths = {
-    play: '<path d="M8 5v14l11-7Z" fill="currentColor" stroke="none"/>',
+    play: '<path d="M7.2 3.6C5.9 2.8 5 3.3 5 4.8v14.4c0 1.5.9 2 2.2 1.2l13-7.2c1.3-.7 1.3-1.7 0-2.4Z" fill="currentColor" stroke="none"/>',
     pause: '<path d="M8 5v14M16 5v14" stroke-width="4"/>',
-    more: '<circle cx="5" cy="12" r="1.5" fill="currentColor"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><circle cx="19" cy="12" r="1.5" fill="currentColor"/>',
+    more: '<circle cx="12" cy="5" r="1" fill="currentColor"/><circle cx="12" cy="12" r="1" fill="currentColor"/><circle cx="12" cy="19" r="1" fill="currentColor"/>',
     close: '<path d="m6 6 12 12M18 6 6 18"/>',
     check: '<path d="m5 12 4 4L19 6"/>',
     repeat: '<path d="m17 2 4 4-4 4M3 11V8a2 2 0 0 1 2-2h16M7 22l-4-4 4-4m14-1v3a2 2 0 0 1-2 2H3"/>',
     shuffle: '<path d="m17 3 4 4-4 4M3 17h3c4 0 6-10 10-10h5M3 7h3c1 0 2 1 3 2m4 6c1 1 2 2 3 2h5m-4-4 4 4-4 4"/>',
-    sequence: '<path d="M4 5h12M4 12h12M4 19h7m8-6v8m-3-3 3 3 3-3"/>',
+    sequence: '<path d="M19 8a8 8 0 1 0 1 8M19 3v5h-5"/>',
   };
   const icon = (name) => `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] || paths.play}</svg>`;
   const on = (id, event, handler) => byId(id)?.addEventListener(event, handler);
@@ -38,9 +40,36 @@
     });
   }
 
+  function renderSettingsDetail(id) {
+    const panels = Array.from(document.querySelectorAll("#settingsView .settings-stack > details"));
+    const target = panels.find((panel) => panel.id === id);
+    const previous = ui.settingsDetail;
+    if (target && !previous) {
+      ui.settingsScroll = window.scrollY;
+      panels.forEach((panel) => { panel.dataset.rootHidden = String(panel.hidden); });
+    }
+    for (const panel of panels) {
+      panel.open = panel === target;
+      if (target) panel.hidden = panel !== target;
+      else if (previous) panel.hidden = panel.dataset.rootHidden === "true";
+    }
+    ui.settingsDetail = target?.id || null;
+    byId("settingsView").classList.toggle("settings-detail-open", Boolean(target));
+    text("settingsHeading", target?.dataset.settingsTitle || "设置");
+    if (state.page === "settings") requestAnimationFrame(() => window.scrollTo(0, target ? 0 : ui.settingsScroll));
+  }
+
+  function backSettings() {
+    if (ui.settingsDetail && !window.history.state?.depth) {
+      renderSettingsDetail(null);
+      window.history.replaceState({ uta: true, page: "settings", depth: 0 }, "", "#settings");
+    } else goBack();
+  }
+
   function navigate(page, { history = true, focus = false } = {}) {
     if (!["library", "practice", "search", "settings"].includes(page)) page = "library";
     const previous = state.page;
+    if (page !== "settings" && ui.settingsDetail) renderSettingsDetail(null);
     if (page === "practice" && previous !== "practice") ui.returnPage = previous;
     state.page = page;
     els.appShell.dataset.page = page;
@@ -55,7 +84,7 @@
       if (active) button.setAttribute("aria-current", "page");
       else button.removeAttribute("aria-current");
     });
-    if (byId("bottomNav")) byId("bottomNav").hidden = page === "practice";
+    if (byId("bottomNav")) byId("bottomNav").hidden = page === "practice" || page === "settings";
     if (els.sidebar) els.sidebar.classList.remove("open");
     els.appShell.classList.remove("sidebar-open");
     if (history && previous !== page) window.history.pushState({ uta: true, page, depth: (window.history.state?.depth || 0) + 1 }, "", `#${page}`);
@@ -74,15 +103,7 @@
     });
   }
 
-  function coverFor(song) {
-    const cover = document.createElement("span");
-    cover.className = "song-cover";
-    cover.textContent = Array.from(songTitle(song))[0] || "♪";
-    cover.setAttribute("aria-hidden", "true");
-    return cover;
-  }
-
-  function songCopy(song) {
+  function songCopy(song, compact = false) {
     const copy = document.createElement("span");
     copy.className = "song-copy";
     const title = document.createElement("strong");
@@ -90,7 +111,7 @@
     title.textContent = songTitle(song);
     const meta = document.createElement("span");
     meta.className = "song-meta";
-    meta.textContent = [songArtist(song) || "未知歌手", song.album, !audioPlayable(song) ? (song.has_audio ? "格式不支持" : "仅歌词") : remoteAudioAvailable(song) && !song.has_audio ? "待下载" : ""].filter(Boolean).join(" · ");
+    meta.textContent = compact ? songArtist(song) || "未知歌手" : [songArtist(song) || "未知歌手", song.album, !audioPlayable(song) ? (song.has_audio ? "格式不支持" : "仅歌词") : remoteAudioAvailable(song) && !song.has_audio ? "待下载" : ""].filter(Boolean).join(" · ");
     copy.append(title, meta);
     return copy;
   }
@@ -127,7 +148,7 @@
       main.type = "button";
       main.className = "library-item-main";
       main.setAttribute("aria-label", `${audioPlayable(song) ? "播放" : "查看歌词"} ${songLabel(song)}`);
-      main.append(coverFor(song), songCopy(song));
+      main.append(songCopy(song));
       if (song.learned) {
         const badge = document.createElement("span");
         badge.className = "song-badge";
@@ -228,7 +249,6 @@
     const playable = audioPlayable(song);
     els.appShell.classList.toggle("is-playing", playing);
     els.playerView.classList.toggle("is-playing", playing);
-    text("miniCover", Array.from(title)[0] || "♪");
     for (const id of ["playButton", "miniPlay"]) {
       const button = byId(id);
       if (!button) continue;
@@ -240,8 +260,9 @@
       button.setAttribute("aria-label", playing ? "暂停" : "播放");
       button.disabled = !playable;
     }
-    if (byId("miniPlayer")) byId("miniPlayer").hidden = !song || state.page === "practice";
-    els.appShell.classList.toggle("has-mini-player", Boolean(song && state.page !== "practice"));
+    const showMini = Boolean(song && state.page !== "practice" && state.page !== "settings");
+    if (byId("miniPlayer")) byId("miniPlayer").hidden = !showMini;
+    els.appShell.classList.toggle("has-mini-player", showMini);
     const menuTarget = byId("songMenuDialog")?.open && ui.menuSong ? songByName(ui.menuSong.name) || ui.menuSong : song;
     updateLearnedAction(menuTarget);
     for (const id of ["prevTrack", "nextTrack", "openQueue"]) if (byId(id)) byId(id).disabled = !ui.queue.length;
@@ -250,10 +271,18 @@
       mode.innerHTML = icon(ui.mode === "shuffle" ? "shuffle" : ui.mode === "sequence" ? "sequence" : "repeat") + (ui.mode === "repeat-one" ? '<span class="mode-one">1</span>' : "");
       mode.setAttribute("aria-label", `${modeLabels[ui.mode]}，点击切换`);
       mode.title = modeLabels[ui.mode];
+      text("queueModeLabel", modeLabels[ui.mode]);
+      byId("queueModeIcon").innerHTML = mode.innerHTML;
+      byId("queueMode").setAttribute("aria-label", `${modeLabels[ui.mode]}，点击切换`);
     }
     if (els.controls) els.controls.hidden = !playable;
     if (els.floatingControls) els.floatingControls.hidden = !song;
     for (const id of ["speedButton", "mobileABButton"]) if (byId(id)) byId(id).disabled = !playable;
+    if (byId("playerAnnotate")) byId("playerAnnotate").disabled = !song?.has_lyrics;
+    if (byId("playerPitch")) byId("playerPitch").disabled = !playable;
+    byId("togglePlayerRuby")?.setAttribute("aria-pressed", String(state.showRuby));
+    const key = Number(els.keySlider.value);
+    text("playerKeyLabel", key === 0 ? "原调" : `${key > 0 ? "+" : ""}${key} Key`);
     els.speedButton.textContent = `${Number(els.audio.playbackRate || 1).toFixed(2).replace(/0+$/, "").replace(/\.$/, "")}×`;
     updateProgress();
     updateMediaMetadata();
@@ -262,12 +291,29 @@
   function openSheet(id) {
     const dialog = byId(id);
     if (!dialog || dialog.open) return;
-    ui.lastFocus = document.activeElement;
+    dialogOpeners.set(dialog, document.activeElement);
     dialog.showModal();
   }
 
+  function showLyricsWorkspace(section = "lyricsWorkshop") {
+    const panel = byId(section);
+    if (panel) panel.open = true;
+    if (state.page !== "search") return;
+    openSheet("lyricsWorkspaceDialog");
+    if (section === "generatedResults") requestAnimationFrame(() => panel?.scrollIntoView({ block: "start" }));
+  }
+
+  function openDownloadOptions(title = "") {
+    text("downloadSongTitle", title);
+    openSheet("downloadOptionsDialog");
+  }
+
+  function closeDownloadOptions() {
+    if (byId("downloadOptionsDialog").open) byId("downloadOptionsDialog").close();
+  }
+
   function renderQueue() {
-    text("queueCount", `${ui.queue.length} 首`);
+    text("queueCount", String(ui.queue.length));
     const fragment = document.createDocumentFragment();
     if (!ui.queue.length) {
       const empty = document.createElement("p");
@@ -285,7 +331,7 @@
       button.type = "button";
       button.className = "queue-item-main";
       button.setAttribute("aria-label", `播放 ${songLabel(song)}`);
-      button.append(coverFor(song), songCopy(song));
+      button.append(songCopy(song, true));
       if (name === state.current?.name) button.setAttribute("aria-current", "true");
       button.addEventListener("click", () => selectSong(name, { open: false }));
       const remove = document.createElement("button");
@@ -310,7 +356,7 @@
     button.classList.toggle("active", Boolean(song?.learned));
     button.setAttribute("aria-pressed", String(Boolean(song?.learned)));
     button.setAttribute("aria-label", song?.learned ? "取消已学会" : "标记已学会");
-    text("markLearnedText", song?.learned ? "取消已学会" : "标记已学会");
+    text("markLearnedText", song?.learned ? "已学会" : "学会标记");
   }
 
   function openSongMenu(song) {
@@ -318,6 +364,9 @@
     ui.menuSong = song;
     updateLearnedAction(song);
     text("songMenuTitle", songTitle(song));
+    text("songMenuArtist", songArtist(song) || "未知歌手");
+    text("songMenuAlbum", `专辑：${song.album || "未标注"}`);
+    text("songMenuArtistRow", `歌手：${songArtist(song) || "未知歌手"}`);
     if (byId("menuPlayNext")) byId("menuPlayNext").disabled = !audioPlayable(song);
     if (byId("menuAnnotate")) byId("menuAnnotate").disabled = !song.has_lyrics;
     openSheet("songMenuDialog");
@@ -385,9 +434,12 @@
       els.alignGroup.querySelectorAll("[data-align]").forEach((button) => button.classList.toggle("active", button.dataset.align === state.align));
     }
     state.page = "library";
-    const initialPage = ["search", "settings"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "library";
+    const routePage = location.hash.slice(1).split("/")[0];
+    const initialDetail = location.hash.split("/")[1];
+    const initialPage = ["search", "settings"].includes(routePage) ? routePage : "library";
     navigate(initialPage, { history: false });
-    window.history.replaceState({ uta: true, page: initialPage, depth: 0 }, "", `#${initialPage}`);
+    if (initialPage === "settings") renderSettingsDetail(initialDetail);
+    window.history.replaceState({ uta: true, page: initialPage, settingsDetail: ui.settingsDetail, depth: 0 }, "", `#${initialPage}${ui.settingsDetail ? "/" + ui.settingsDetail : ""}`);
     if (state.followLyrics) requestAnimationFrame(scrollToActiveLyric);
     installMediaSession();
     loadSettings().catch((error) => { text("aiSettingsStatus", `设置载入失败：${error.message}`); });
@@ -414,12 +466,46 @@
   window.addEventListener("popstate", (event) => {
     document.querySelectorAll("dialog[open]").forEach((dialog) => dialog.close());
     navigate(event.state?.page || "library", { history: false, focus: true });
+    if (state.page === "settings") renderSettingsDetail(event.state?.settingsDetail);
+  });
+  on("settingsBack", "click", backSettings);
+  on("openSearchTools", "click", () => openSheet("searchToolsDialog"));
+  on("openLyricsWorkshop", "click", () => { byId("searchToolsDialog").close(); showLyricsWorkspace(); });
+  on("openPlaylistTools", "click", () => { byId("searchToolsDialog").close(); openSheet("playlistToolsDialog"); });
+  on("openDownloadOptions", "click", () => { byId("searchToolsDialog").close(); openDownloadOptions(); });
+  on("searchQueryInput", "keydown", (event) => {
+    if (event.key === "Enter" && !event.isComposing) { event.preventDefault(); byId("searchLyrics").click(); }
+  });
+  document.querySelectorAll("[data-search-tab]").forEach((button) => button.addEventListener("click", () => {
+    const tab = button.dataset.searchTab;
+    document.querySelectorAll("[data-search-tab]").forEach((node) => {
+      const selected = node === button;
+      node.classList.toggle("active", selected); node.setAttribute("aria-selected", String(selected));
+    });
+    byId("musicSearchPane").hidden = tab === "lyrics";
+    byId("lyricSearchPane").hidden = tab === "music";
+    byId("searchFilterRow").hidden = tab === "music";
+    byId("searchLyricsStatus").hidden = tab === "music";
+  }));
+  document.querySelectorAll("#settingsView .settings-stack > details").forEach((panel) => {
+    panel.querySelector("summary").addEventListener("click", (event) => {
+      event.preventDefault();
+      renderSettingsDetail(panel.id);
+      window.history.pushState({ uta: true, page: "settings", settingsDetail: panel.id, depth: (window.history.state?.depth || 0) + 1 }, "", `#settings/${panel.id}`);
+      byId("settingsHeading").focus({ preventScroll: true });
+    });
   });
   on("miniOpen", "click", () => navigate("practice", { focus: true }));
   on("miniPlay", "click", togglePlayback);
   on("prevTrack", "click", () => advance(-1));
   on("nextTrack", "click", () => advance(1));
-  for (const id of ["miniQueue", "openQueue"]) on(id, "click", () => { renderQueue(); openSheet("queueDialog"); });
+  for (const id of ["miniQueue", "openQueue", "libraryQueue"]) on(id, "click", () => { renderQueue(); openSheet("queueDialog"); });
+  on("queueMode", "click", () => byId("playMode").click());
+  on("clearQueue", "click", async () => {
+    if (!ui.queue.length) return;
+    if (!await confirmOperation({ title: "清空播放队列", message: "清空队列后，当前歌曲将继续播放。", actionLabel: "清空" })) return;
+    ui.queue = []; renderQueue(); updatePlayer(); saveSession(true);
+  });
   on("playMode", "click", () => { ui.mode = core.MODES[(core.MODES.indexOf(ui.mode) + 1) % core.MODES.length]; updatePlayer(); showToast(modeLabels[ui.mode]); saveSession(true); });
   on("libraryFilters", "click", (event) => {
     const button = event.target.closest("[data-library-filter]");
@@ -432,6 +518,50 @@
   on("openImport", "click", () => { setImportPanel("audio"); openSheet("importDialog"); });
   document.querySelectorAll('[data-open="import"]').forEach((button) => button.addEventListener("click", () => { setImportPanel("audio"); openSheet("importDialog"); }));
   on("openPracticeSettings", "click", () => openSheet("practiceSettingsDialog"));
+  on("playerLibrary", "click", () => navigate("library", { focus: true }));
+  on("playerAnnotate", "click", async () => {
+    if (!state.current?.has_lyrics) return;
+    try { await window.UtaLocalLyrics.openSong(state.current.name); }
+    catch (error) { showToast(error.message); }
+  });
+  els.keySlider.addEventListener("input", updatePlayer);
+  on("resetKey", "click", updatePlayer);
+  on("togglePlayerRuby", "click", () => {
+    els.rubyToggle.checked = !els.rubyToggle.checked;
+    els.rubyToggle.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  on("playerPitch", "click", () => {
+    if (audioPlayable(state.current)) els.keyField.open = true;
+    openSheet("practiceSettingsDialog");
+  });
+  on("playerInfo", "click", () => {
+    if (!state.current) return;
+    text("infoSongTitle", songTitle(state.current));
+    text("infoSongArtist", songArtist(state.current) || "未知歌手");
+    text("infoSongAlbum", state.current.album || "未标注");
+    text("infoSongSource", state.current.source?.provider || "本地导入");
+    openSheet("songInfoDialog");
+  });
+  on("shareTrack", "click", async () => {
+    if (!state.current) return;
+    const title = songTitle(state.current), artist = songArtist(state.current);
+    const value = [title, artist].filter(Boolean).join(" - ");
+    try {
+      if (window.UtaPracticeAndroid?.shareTrack) window.UtaPracticeAndroid.shareTrack(value);
+      else if (navigator.share) await navigator.share({ title, text: value });
+      else {
+        if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(value);
+        else {
+          const field = document.createElement("textarea");
+          field.value = value; field.className = "sr-only";
+          document.body.append(field); field.select();
+          const copied = document.execCommand("copy"); field.remove();
+          if (!copied) throw new Error("当前环境无法复制歌曲信息");
+        }
+        showToast("歌曲信息已复制");
+      }
+    } catch (error) { if (error.name !== "AbortError") showToast(error.message); }
+  });
   on("lyrics", "click", (event) => {
     const action = event.target.closest("[data-lyrics-action]");
     if (!action || !state.current) return;
@@ -457,7 +587,7 @@
     } catch (error) { showToast(error.message); }
     finally { updatePlayer(); }
   });
-  const closers = { closeImport: "importDialog", closePracticeSettings: "practiceSettingsDialog", closeQueue: "queueDialog", closeSongMenu: "songMenuDialog" };
+  const closers = { closeImport: "importDialog", closePracticeSettings: "practiceSettingsDialog", closeSongInfo: "songInfoDialog", closeLyricsWorkspace: "lyricsWorkspaceDialog", closePlaylistTools: "playlistToolsDialog", closeDownloadOptions: "downloadOptionsDialog" };
   for (const [button, dialog] of Object.entries(closers)) on(button, "click", () => byId(dialog)?.close());
   document.querySelectorAll("dialog").forEach((dialog) => {
     dialog.addEventListener("click", (event) => {
@@ -465,7 +595,11 @@
       const rect = dialog.getBoundingClientRect();
       if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) dialog.close();
     });
-    dialog.addEventListener("close", () => { if (ui.lastFocus?.isConnected) ui.lastFocus.focus({ preventScroll: true }); });
+    dialog.addEventListener("close", () => {
+      const opener = dialogOpeners.get(dialog), focused = document.activeElement;
+      if (opener?.isConnected && !document.querySelector("dialog[open]") && (focused === document.body || dialog.contains(focused))) opener.focus({ preventScroll: true });
+      dialogOpeners.delete(dialog);
+    });
   });
   on("menuPlayNext", "click", () => withMenuSong(async (song) => {
     ui.queue = ui.queue.filter((name) => name !== song.name);
@@ -537,10 +671,11 @@
   function handleBack() {
     const dialogs = Array.from(document.querySelectorAll("dialog[open]"));
     if (dialogs.length) { dialogs[dialogs.length - 1].close(); return true; }
+    if (ui.settingsDetail) { backSettings(); return true; }
     if (state.page !== "library") { goBack(); return true; }
     return false;
   }
-  window.UtaShell = { initialize, navigate, renderLibrary, updatePlayer, togglePlayback, selectSong, handleBack };
+  window.UtaShell = { initialize, navigate, renderLibrary, updatePlayer, togglePlayback, selectSong, showLyricsWorkspace, openDownloadOptions, closeDownloadOptions, handleBack };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", initialize, { once: true });
   else initialize();
 })();

@@ -90,9 +90,29 @@ for key, title, audio in [('alpha','晨间练习',True),('beta','夜色中的歌
   assert.equal(await page.locator("#playerStageTabs").count(), 0, "player has no separate record/lyrics mode");
   assert.equal(await page.locator("#playerView #markLearned").count(), 0, "learning state is a secondary song action");
   assert.equal(await page.locator("#lyricsStage").isVisible(), true);
+  await page.locator("#playerInfo").click();
+  assert.equal(await page.locator("#songInfoDialog").isVisible(), true);
+  assert.equal(await page.locator("#infoSongTitle").textContent(), "晨间练习");
+  await page.locator("#closeSongInfo").click();
+  await page.locator("#togglePlayerRuby").click();
+  assert.equal(await page.locator("#rubyToggle").isChecked(), false);
+  await page.locator("#togglePlayerRuby").click();
+  assert.equal(await page.locator("#rubyToggle").isChecked(), true);
+  await page.locator("#playerPitch").click();
+  assert.equal(await page.locator("#practiceSettingsDialog").isVisible(), true);
+  assert.equal(await page.locator("#keyField").getAttribute("open"), "");
+  await page.locator("#closePracticeSettings").click();
+  pass("player footer opens real metadata and pitch controls; lyric icon toggles ruby");
   await page.locator(".lyric-line").nth(2).focus();
   await page.keyboard.press("Enter");
-  await page.waitForFunction(() => document.getElementById("audio").currentTime >= 6 && !document.getElementById("audio").paused);
+  await page.waitForFunction(() => document.getElementById("audio").currentTime >= 6 && !document.getElementById("audio").paused).catch(async (error) => {
+    console.log("Lyric seek diagnostics", await page.evaluate(() => ({
+      focus: document.activeElement.id || document.activeElement.tagName, dialogs: Array.from(document.querySelectorAll("dialog[open]")).map((d) => d.id),
+      currentTime: document.getElementById("audio").currentTime, paused: document.getElementById("audio").paused,
+      mediaError: document.getElementById("audio").error?.code,
+    })));
+    throw error;
+  });
   pass("lyrics are keyboard-accessible and seek to their timestamp");
   await page.locator("#playerBack").click();
   await page.waitForSelector("#libraryView:visible");
@@ -100,12 +120,31 @@ for key, title, audio in [('alpha','晨间练习',True),('beta','夜色中的歌
   assert.equal(await page.locator("#audio").evaluate((audio) => audio.paused), false);
   await page.locator('#bottomNav [data-page="settings"]').click();
   assert.equal(await page.locator("#settingsView").isVisible(), true);
+  assert.equal(await page.locator("#settingsAiPanel").count(), 1);
+  await page.locator("#settingsAiPanel > summary").click();
+  assert.equal(await page.locator("#settingsHeading").textContent(), "AI 服务设置");
+  assert.equal(await page.locator("#settingsNeteasePanel").isVisible(), false);
+  assert.equal(await page.locator("#aiSettingsForm").isVisible(), true);
+  await page.locator("#settingsBack").click();
+  await page.waitForFunction(() => document.getElementById("settingsHeading").textContent === "设置");
+  assert.equal(await page.locator("#settingsNeteasePanel").isVisible(), true);
+  await page.goForward();
+  await page.waitForFunction(() => document.getElementById("settingsHeading").textContent === "AI 服务设置");
+  await page.locator("#settingsBack").click();
+  await page.waitForFunction(() => document.getElementById("settingsHeading").textContent === "设置");
+  await page.locator("#settingsBack").click();
+  await page.waitForSelector("#libraryView:visible");
   await page.locator("#miniPlay").click();
   assert.equal(await page.locator("#audio").evaluate((audio) => audio.paused), true);
   pass("playback survives page changes and mini-player controls it");
   await page.locator("#miniQueue").click();
   assert.equal(await page.locator("#queueDialog").isVisible(), true);
   assert.equal(await page.locator(".queue-item").count(), 2);
+  await page.locator("#clearQueue").click();
+  assert.equal(await page.locator("#confirmDialog").isVisible(), true);
+  await page.evaluate(() => window.UtaShell.handleBack());
+  assert.equal(await page.locator("#confirmDialog").isVisible(), false);
+  assert.equal(await page.locator("#queueDialog").isVisible(), true, "Back must close the confirmation before its parent queue");
   await page.keyboard.press("Escape");
   assert.equal(await page.locator("#queueDialog").isVisible(), false);
   await page.locator('#bottomNav [data-page="library"]').click();
@@ -132,7 +171,7 @@ for key, title, audio in [('alpha','晨间练习',True),('beta','夜色中的歌
   assert.equal(await page.locator('.library-item[data-song-name="alpha"] .song-badge').count(), 1, "marking another song must preserve the current song's state");
   assert.equal(await page.locator("#miniTitle").textContent(), "晨间练习");
   assert.equal(await page.locator("#audio").evaluate((a) => a.paused), true);
-  await page.locator("#closeSongMenu").click();
+  await page.keyboard.press("Escape");
   pass("song menu updates its own learning state without switching the current track");
   await page.locator('.library-item[data-song-name="beta"] .library-item-more').click();
   await page.locator("#menuPlayNext").click();
@@ -205,7 +244,7 @@ for key, title, audio in [('alpha','晨间练习',True),('beta','夜色中的歌
   await page.waitForFunction(() => document.getElementById("miniTitle").textContent === "晨间练习");
   await page.locator("#miniQueue").click();
   assert.equal(await page.locator(".queue-item").count(), 0);
-  await page.locator("#closeQueue").click();
+  await page.keyboard.press("Escape");
   await page.locator("#miniOpen").click();
   await page.locator("#playMode").click();
   const savedPending = await page.evaluate(() => JSON.parse(localStorage.getItem("utapractice.player.v1")));
@@ -228,8 +267,9 @@ for key, title, audio in [('alpha','晨间练习',True),('beta','夜色中的歌
   await readingPage.goto(url);
   await readingPage.waitForSelector(".library-item");
   await readingPage.locator('#bottomNav [data-page="search"]').click();
+  await readingPage.locator("#openSearchTools").click();
+  await readingPage.locator("#openLyricsWorkshop").click();
   await readingPage.locator("#workspaceSongName").fill("local-ruby-example");
-  await readingPage.locator("#lyricsWorkshop > summary").click();
   const originals = "[00:00.00]君が好き\n[00:05.00]青い空\n[00:10.00]未来へ";
   await readingPage.locator("#workspaceOriginalLrc").fill(originals);
   await readingPage.locator("#workspaceRomanLrc").fill("[00:00.00]kimi ga suki\n[00:05.00]aoi sora");
@@ -251,6 +291,7 @@ for key, title, audio in [('alpha','晨间练习',True),('beta','夜色中的歌
   assert.equal(localSong.lyrics[2].time, 10);
   await readingPage.locator("#previewGenerated").click();
   await readingPage.waitForFunction(() => document.getElementById("workspaceStatus").textContent.includes("已载入当前生成结果"));
+  await readingPage.locator("#closeLyricsWorkspace").click();
   await readingPage.locator('#bottomNav [data-page="library"]').click();
   await readingPage.locator('.library-item[data-song-name="local-ruby-example"] .library-item-more').click();
   await readingPage.locator("#menuAnnotate").click();
@@ -262,6 +303,57 @@ for key, title, audio in [('alpha','晨间练习',True),('beta','夜色中的歌
   assert.deepEqual(aiRequests, []);
   assert.deepEqual(errors, []);
   pass("local reading preview and apply preserve uncertain lines, reject edited previews and never submit AI jobs");
+  await readingPage.locator("#closeLyricsWorkspace").click();
+  const queries = [];
+  await readingPage.route(/\/api\/netease\/search\?/, (route) => route.fulfill({ json: { songs: [{ id: "qa-search", name: "独立检索结果", artist: "另一歌手", duration: 180 }] } }));
+  await readingPage.route("**/api/lyrics-search", (route) => {
+    queries.push(route.request().postDataJSON());
+    return route.fulfill({ json: { results: [{ title: "独立检索结果", artist: "另一歌手", provider: "netease", id: "qa-search" }], errors: {} } });
+  });
+  await readingPage.route("**/api/lyrics-preview", (route) => route.fulfill({ json: { original_lrc: "", line_rows: [] } }));
+  await readingPage.locator("#searchQueryInput").fill("独立检索");
+  await readingPage.locator("#searchLyrics").click();
+  await readingPage.waitForSelector("#searchResults .search-result");
+  assert.equal(queries[0].song_name, "独立检索");
+  assert.equal(await readingPage.locator("#lyricsWorkspaceDialog").isVisible(), false, "search must show results without automatically entering the lyric editor");
+  await readingPage.waitForSelector("#neteaseResults .netease-result");
+  assert.equal(await readingPage.locator("#downloadOptionsDialog").isVisible(), false, "song search must wait for user selection before opening download options");
+  await readingPage.locator('[data-search-tab="music"]').click();
+  assert.equal(await readingPage.locator("#lyricSearchPane").isVisible(), false);
+  assert.equal(await readingPage.locator("#searchFilterRow").isVisible(), false);
+  await readingPage.locator('[data-search-tab="lyrics"]').click();
+  assert.equal(await readingPage.locator("#musicSearchPane").isVisible(), false);
+  await readingPage.locator("#openSearchTools").click();
+  await readingPage.locator("#openLyricsWorkshop").click();
+  assert.equal(await readingPage.locator("#workspaceSongName").inputValue(), "local-ruby-example", "search query must preserve the lyric draft's title");
+  pass("music search uses a separate query, preserves the draft and leaves results visible until selected");
+  await readingPage.locator("#closeLyricsWorkspace").click();
+  await readingPage.locator('[data-search-tab="music"]').click();
+  await readingPage.locator("#neteaseResults .netease-result").click();
+  assert.equal(await readingPage.locator("#downloadSongTitle").textContent(), "独立检索结果");
+  await readingPage.route("**/api/netease/download", (route) => route.fulfill({ status: 500, json: { error: "下载测试失败，请重试" } }));
+  await readingPage.locator("#neteaseDownload").click();
+  await readingPage.waitForFunction(() => document.getElementById("neteaseResultStatus").textContent.includes("下载测试失败"));
+  assert.equal(await readingPage.locator("#downloadStatus").count(), 1, "download failures need a status inside the open modal");
+  assert.equal(await readingPage.locator("#downloadStatus").isVisible(), true);
+  assert.match(await readingPage.locator("#downloadStatus").textContent(), /下载测试失败/);
+  assert.equal(await readingPage.locator("#neteaseDownload").isEnabled(), true);
+  await readingPage.locator("#neteaseDownload").click();
+  await readingPage.waitForFunction(() => !document.getElementById("neteaseDownload").disabled);
+  assert.match(await readingPage.locator("#downloadStatus").textContent(), /下载测试失败/);
+  await readingPage.locator("#closeDownloadOptions").click();
+  await readingPage.locator('[data-search-tab="lyrics"]').click();
+  await readingPage.locator("#searchResults .search-result").click();
+  await readingPage.waitForSelector("#lyricsWorkspaceDialog:visible");
+  assert.equal(await readingPage.locator("#workspaceSongName").inputValue(), "独立检索结果");
+  await readingPage.locator("#closeLyricsWorkspace").click();
+  pass("selected results open the correct tool and download failure remains visible with a retry action");
+  await readingPage.route("**/api/lyrics-workspace/alpha/from-song", (route) => route.fulfill({ status: 500, json: { error: "注音测试失败，请重试" } }));
+  await readingPage.evaluate(() => window.UtaShell.selectSong("alpha", { play: false }));
+  await readingPage.locator("#playerAnnotate").click();
+  await readingPage.waitForFunction(() => document.getElementById("toast").textContent.includes("注音测试失败"));
+  assert.deepEqual(errors, [], "a rejected local-reading request must not become an uncaught promise");
+  pass("player local-reading failures show the actual error without an uncaught rejection");
   await readingPage.close();
   await page.setViewportSize({ width: 360, height: 616 });
   await page.evaluate(() => window.UtaShell.selectSong("alpha", { play: false }));
@@ -297,7 +389,7 @@ for key, title, audio in [('alpha','晨间练习',True),('beta','夜色中的歌
   assert.ok(await page.evaluate(() => {
     const mini = document.getElementById("miniPlayer").getBoundingClientRect();
     const nav = document.getElementById("bottomNav").getBoundingClientRect();
-    return mini.bottom + 7 <= nav.top;
+    return mini.bottom + 4 <= nav.top;
   }), "mini-player must leave a visible gap above navigation");
   assert.ok(await page.locator("#miniPlay").evaluate((button) => {
     const b = button.getBoundingClientRect(), icon = button.querySelector("svg").getBoundingClientRect();

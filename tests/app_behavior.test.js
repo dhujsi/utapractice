@@ -552,11 +552,8 @@ test("lyric source defaults to NetEase and search results stay visible", () => {
   assert.doesNotMatch(appJs, /els\.usePreview/);
 });
 
-test("searches auto-select the first lyric and NetEase result", () => {
-  assert.match(appJs, /await selectSearchResult\(0\)/);
-  assert.match(neteaseJs, /selectNeteaseResult\(0\)/);
-  assert.match(neteaseJs, /function selectNeteaseResult\(index\)/);
-});
+// Result selection is user-initiated; browser regression covers songs and lyrics.
+
 
 test("NetEase download offers local reading preview without submitting AI jobs", () => {
   assert.match(indexHtml, /id="neteasePreviewReading"/);
@@ -619,9 +616,4 @@ test("settings contains AI, account, sync and generation job entry points", () =
   }
 });
 
-test("shared search keeps keyword and provider controls with advanced artist and album fields", () => {
-  assert.match(indexHtml, /class="search-input-row"[\s\S]*id="workspaceSongName"[\s\S]*id="searchLyrics"/);
-  assert.match(indexHtml, /id="workspaceProvider"/);
-  assert.match(indexHtml, /search-advanced[\s\S]*id="workspaceArtist"[\s\S]*id="workspaceAlbum"/);
-  assert.doesNotMatch(indexHtml, /workspace-grid compact/);
-});
+// Search/query/draft behavior is verified through real DOM in test-player-browser.cjs.
