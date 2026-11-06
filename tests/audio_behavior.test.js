@@ -137,6 +137,8 @@ function harness({ android, shell = false } = {}) {
     CustomEvent: class { constructor(type, options) { this.type = type; this.detail = options?.detail; } },
     setTimeout: (callback) => { timers.push(callback); return timers.length; },
     clearTimeout: () => {},
+    requestAnimationFrame: (callback) => { timers.push(callback); return timers.length; },
+    MutationObserver: class { observe() {} },
     fetch: (url, options) => new Promise((resolve, reject) => {
       requests.push({ url, options, reject, resolve: (body, ok = true) => resolve({ ok, json: async () => body }) });
     }),

@@ -1,12 +1,13 @@
 /* Direct geometry from NetEase 9.6.20 full-lyrics.png, 360 x 616 content viewport. */
 body.player-open { overflow: hidden; background: #2b2828; }
 body.player-open .main-content { padding: 0; }
-.player-view { position: fixed; z-index: 50; top: 0; right: 0; bottom: 0; left: 0; display: flex; flex-direction: column; height: 100vh; height: 100dvh; padding: var(--safe-top) 20px var(--safe-bottom); overflow: hidden; color: #b9b5b5; background: linear-gradient(#5a5353,#2b2828); }
+.player-view { position: fixed; z-index: 50; top: 0; right: 0; bottom: 0; left: 0; display: flex; flex-direction: column; height: 100vh; height: 100dvh; padding: var(--safe-top) 20px var(--safe-bottom); overflow: hidden; color: #c4c2c2; background: linear-gradient(#5a5353,#2b2828); }
 .player-header { display: flex; align-items: center; flex-shrink: 0; height: 56px; margin: 0 -14px; }
-.player-header .icon-button { color: #b9b5b5; flex-shrink: 0; }
+.player-header .icon-button { color: #c4c2c2; flex-shrink: 0; }
 .player-header .icon { width: 26px; height: 26px; stroke-width: 1.5; }
+.player-header > .icon-button { transform: translateY(-3px); }
 .player-heading { display: flex; flex: 1; flex-direction: column; min-width: 0; text-align: center; padding: 0 8px; }
-.player-heading strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; line-height: 1.5; font-weight: 400; }
+.player-heading strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; line-height: 1.5; font-weight: 400; }
 .player-heading > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #a5a0a0; font-size: 12px; line-height: 1.6; }
 .player-stage { position: relative; flex: 1; min-height: 0; }
 .lyrics-stage { position: absolute; top: 0; right: 0; bottom: 0; left: 0; min-height: 0; }
@@ -15,12 +16,12 @@ body.player-open .main-content { padding: 0; }
 .lyrics::before, .lyrics::after { content: ""; display: block; height: 50%; pointer-events: none; }
 .lyrics.empty-lyrics { padding: 24px 8px; -webkit-mask-image: none; mask-image: none; }
 .lyrics.empty-lyrics::before, .lyrics.empty-lyrics::after { display: none; }
-.lyric-line { margin: 0; padding: 8px 0; line-height: 1.5; font-size: 18px; font-weight: 400; color: #a29b9b; cursor: pointer; overflow-wrap: anywhere; transition: color .18s; }
+.lyric-line { margin: 0; padding: 8px 0; line-height: var(--lyric-line-height,1.5); font-size: var(--lyric-font-size,18px); font-weight: 400; color: #a29b9b; cursor: pointer; overflow-wrap: anywhere; transition: color .18s; }
 .lyrics.align-left .lyric-line { text-align: left; }
 .lyrics.align-center .lyric-line { text-align: center; }
 .lyrics.align-right .lyric-line { text-align: right; }
 .lyric-line.active { color: #e8e5e5; font-weight: 400; }
-.lyric-line .translation-text, .lyric-line .roman-text { display: inline-block; font-size: 12px; font-weight: 400; line-height: 1.5; margin-top: 3px; color: inherit; }
+.lyric-line .translation-text, .lyric-line .roman-text { display: inline-block; font-size: var(--translation-font-size,12px); font-weight: 400; line-height: var(--lyric-line-height,1.5); margin-top: 3px; color: inherit; }
 .lyric-line.active .translation-text, .lyric-line.active .roman-text { color: #c3bebe; }
 ruby { ruby-align: center; }
 rt { font-size: .5em; font-weight: 400; }
@@ -63,11 +64,9 @@ rt { font-size: .5em; font-weight: 400; }
 .player-empty button, .lyrics .empty-state button { color: #eee; background: #ffffff0d; border-color: #ffffff20; }
 @media (min-width: 768px) {
   .player-view { padding-left: calc((100vw - 600px)/2); padding-right: calc((100vw - 600px)/2); }
-  .lyric-line { font-size: 20px; }
 }
 @media (max-width: 359px) {
   .player-view { padding-left: 16px; padding-right: 16px; }
-  .player-heading strong { font-size: 15px; }
 }
 @media (max-height: 480px) and (orientation: landscape) {
   .player-view { display: grid; grid-template-columns: minmax(0,1fr) minmax(260px,1fr); grid-template-rows: 52px minmax(0,1fr); column-gap: 24px; padding: var(--safe-top) 24px var(--safe-bottom); }
@@ -75,7 +74,6 @@ rt { font-size: .5em; font-weight: 400; }
   .player-stage { grid-column: 1; grid-row: 2; height: 100%; }
   .practice-header { display: none; }
   .floating-controls { grid-column: 2; grid-row: 2; align-self: center; }
-  .lyric-line { font-size: 16px; }
 }
 @media (hover: hover) and (pointer: fine) {
   .player-view button:hover:not(:disabled) { background-color: #ffffff12; }

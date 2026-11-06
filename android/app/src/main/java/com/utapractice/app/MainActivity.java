@@ -222,17 +222,29 @@ public class MainActivity extends Activity {
     }
 
     private void configureSystemBars(boolean playerOpen) {
+        configureSystemBars(playerOpen ? "practice" : "home", false);
+    }
+
+    private void configureSystemBars(String page, boolean dimmed) {
+        boolean playerOpen = "practice".equals(page);
+        boolean mineOpen = "mine".equals(page);
+        boolean darkStatus = playerOpen || mineOpen;
+        int statusColor = Color.parseColor(playerOpen ? "#5a5353" : mineOpen ? "#501515" : "home".equals(page) ? "#f4c57f" : "#f4f7fa");
+        int navigationColor = Color.parseColor(playerOpen ? "#2b2828" : "#f4f7fa");
+        if (dimmed) {
+            statusColor = Color.rgb(Math.round(Color.red(statusColor) * .56f), Math.round(Color.green(statusColor) * .56f), Math.round(Color.blue(statusColor) * .56f));
+        }
         Window window = getWindow();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-            window.setStatusBarColor(Color.parseColor(playerOpen ? "#5a5353" : "#f4f7fa"));
-            window.setNavigationBarColor(Color.parseColor(playerOpen ? "#2b2828" : "#f4f7fa"));
+            window.setStatusBarColor(statusColor);
+            window.setNavigationBarColor(navigationColor);
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             window.setDecorFitsSystemWindows(true);
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             int flags = window.getDecorView().getSystemUiVisibility();
-            flags = playerOpen ? flags & ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR : flags | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            flags = darkStatus ? flags & ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR : flags | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 flags = playerOpen ? flags & ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR : flags | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
             }
@@ -408,6 +420,11 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void setPlayerAppearance(boolean playerOpen) {
             runOnUiThread(() -> configureSystemBars(playerOpen));
+        }
+
+        @JavascriptInterface
+        public void setPageAppearance(String page, boolean dimmed) {
+            runOnUiThread(() -> configureSystemBars(page, dimmed));
         }
 
         @JavascriptInterface

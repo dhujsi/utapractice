@@ -5,21 +5,24 @@
   const byId = (id) => document.getElementById(id);
   const ui = {
     queue: [], mode: "sequence", filter: "all", menuSong: null,
-    returnPage: "library", requestedName: null, ready: false, restoring: false,
+    returnPage: "home", requestedName: null, ready: false, restoring: false,
     lastSavedAt: 0, scrubbing: false, libraryError: "", selectionId: 0,
-    settingsDetail: null, settingsScroll: 0,
+    settingsDetail: null, settingsScroll: 0, searchResults: false, searchTab: "all", mineTab: "all",
   };
   const modeLabels = { sequence: "顺序播放", "repeat-all": "列表循环", "repeat-one": "单曲循环", shuffle: "随机播放" };
   const dialogOpeners = new WeakMap();
   const paths = {
-    play: '<path d="M7.2 3.6C5.9 2.8 5 3.3 5 4.8v14.4c0 1.5.9 2 2.2 1.2l13-7.2c1.3-.7 1.3-1.7 0-2.4Z" fill="currentColor" stroke="none"/>',
+    play: '<path d="M7.1 3.6C5.8 2.8 5 3.3 5 4.8v14.4c0 1.5.8 2 2.1 1.2l12.5-7.2c1.3-.7 1.3-1.7 0-2.4Z" fill="currentColor" stroke="none"/>',
+    "mini-play": '<path d="M7 4.7c-.7-.4-1-.1-1 .6v13.4c0 .7.3 1 1 .6l12-6.7c.7-.4.7-.8 0-1.2Z" fill="currentColor" stroke="none"/>',
+    "mini-pause": '<path d="M8 5v14M16 5v14" stroke-width="3"/>',
+    up: '<path d="m5 13 7-7 7 7M5 19h14"/>',
     pause: '<path d="M8 5v14M16 5v14" stroke-width="4"/>',
     more: '<circle cx="12" cy="5" r="1" fill="currentColor"/><circle cx="12" cy="12" r="1" fill="currentColor"/><circle cx="12" cy="19" r="1" fill="currentColor"/>',
     close: '<path d="m6 6 12 12M18 6 6 18"/>',
     check: '<path d="m5 12 4 4L19 6"/>',
     repeat: '<path d="m17 2 4 4-4 4M3 11V8a2 2 0 0 1 2-2h16M7 22l-4-4 4-4m14-1v3a2 2 0 0 1-2 2H3"/>',
     shuffle: '<path d="m17 3 4 4-4 4M3 17h3c4 0 6-10 10-10h5M3 7h3c1 0 2 1 3 2m4 6c1 1 2 2 3 2h5m-4-4 4 4-4 4"/>',
-    sequence: '<path d="M19 8a8 8 0 1 0 1 8M19 3v5h-5"/>',
+    sequence: '<path d="M18 5H9a7 7 0 0 0 0 14h6a6 6 0 0 0 6-6M17 2l3 3-3 3"/>',
   };
   const icon = (name) => `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] || paths.play}</svg>`;
   const on = (id, event, handler) => byId(id)?.addEventListener(event, handler);
@@ -27,6 +30,78 @@
   const storage = () => { try { return window.localStorage; } catch { return null; } };
   const songByName = (name) => state.songs.find((song) => song.name === name);
   const isPlaying = () => typeof isPlaybackRequested === "function" ? isPlaybackRequested() : !els.audio.paused;
+
+  const typeSettings = [
+    { id: "lyricFontSize", key: "utapractice.lyrics.originalSize", css: "--lyric-font-size", min: 14, max: 28, fallback: 18, unit: "px" },
+    { id: "translationFontSize", key: "utapractice.lyrics.translationSize", css: "--translation-font-size", min: 10, max: 20, fallback: 12, unit: "px" },
+    { id: "lyricLineHeight", key: "utapractice.lyrics.lineHeight", css: "--lyric-line-height", min: 1.2, max: 2, fallback: 1.5, unit: "" },
+  ];
+  function applyType(setting, raw, persist = false) {
+    const parsed = Number(raw);
+    const value = raw !== null && raw !== "" && Number.isFinite(parsed) && parsed >= setting.min && parsed <= setting.max ? parsed : setting.fallback;
+    byId(setting.id).value = String(value);
+    text(setting.id + "Value", String(value));
+    document.documentElement.style.setProperty(setting.css, value + setting.unit);
+    if (persist) try { storage()?.setItem(setting.key, String(value)); } catch { /* Private mode still supports this session. */ }
+    if (state.followLyrics) requestAnimationFrame(scrollToActiveLyric);
+  }
+  for (const setting of typeSettings) {
+    let saved = null;
+    try { saved = storage()?.getItem(setting.key); } catch {}
+    applyType(setting, saved);
+    on(setting.id, "input", () => applyType(setting, byId(setting.id).value, true));
+  }
+  on("resetLyricType", "click", () => typeSettings.forEach((setting) => applyType(setting, setting.fallback, true)));
+
+  function syncAppearance() {
+    const modal = Boolean(document.querySelector("dialog[open]"));
+    try {
+      if (window.UtaPracticeAndroid?.setPageAppearance) window.UtaPracticeAndroid.setPageAppearance(state.page, modal);
+      else window.UtaPracticeAndroid?.setPlayerAppearance?.(state.page === "practice");
+    } catch {}
+  }
+  new MutationObserver(syncAppearance).observe(document.body, { subtree: true, attributes: true, attributeFilter: ["open"] });
+
+  function updateSearchSections() {
+    const music = Boolean(byId("neteaseResults").querySelector(".netease-result"));
+    const lyrics = Boolean(byId("searchResults").querySelector(".search-result"));
+    byId("musicSearchPane").hidden = ui.searchTab === "lyrics" || (ui.searchTab === "all" && !music && lyrics);
+    byId("lyricSearchPane").hidden = ui.searchTab === "music" || (ui.searchTab === "all" && !lyrics && music);
+    byId("searchSummary").hidden = ui.searchTab === "all" && music && lyrics;
+    byId("searchLyricsStatus").hidden = ui.searchTab === "music";
+  }
+  for (const id of ["neteaseResults", "searchResults"]) new MutationObserver(updateSearchSections).observe(byId(id), { childList: true, subtree: true });
+
+  function updateSearchView() {
+    const results = ui.searchResults;
+    byId("searchView").classList.toggle("has-results", results);
+    document.body.classList.toggle("search-results-open", state.page === "search" && results);
+    byId("searchBack").setAttribute("aria-label", results ? "返回搜索首页" : "打开设置");
+    byId("searchBack").querySelector("use").setAttribute("href", results ? "#i-arrow-left" : "#i-menu");
+    byId("bottomNav").hidden = state.page === "practice" || state.page === "settings" || (state.page === "search" && results);
+  }
+  function beginSearch() {
+    if (!byId("searchQueryInput").value.trim()) return;
+    if (!ui.searchResults) {
+      ui.searchResults = true;
+      window.history.pushState({ uta: true, page: "search", searchResults: true, depth: (window.history.state?.depth || 0) + 1 }, "", "#search/results");
+    }
+    updateSearchView();
+  }
+  function showCollection(filter = "all") {
+    ui.filter = filter;
+    byId("libraryFilters").querySelectorAll("button").forEach((button) => {
+      const active = button.dataset.libraryFilter === filter;
+      button.classList.toggle("active", active); button.setAttribute("aria-pressed", String(active));
+    });
+    renderLibrary(); navigate("library", { focus: true });
+  }
+  function updateMine() {
+    const count = state.songs.filter((song) => ui.mineTab === "all" || (ui.mineTab === "learned" ? song.learned : !song.learned)).length;
+    text("mineCollectionTitle", ui.mineTab === "all" ? "我的本地音乐" : ui.mineTab === "learned" ? "已经学会的歌" : "正在练习的歌");
+    text("mineCollectionCount", `${count} 首`);
+    byId("mineShuffle").disabled = !state.songs.some(audioPlayable);
+  }
 
   function saveSession(force = false) {
     if (!ui.ready || ui.restoring || ui.requestedName) return;
@@ -67,31 +142,33 @@
   }
 
   function navigate(page, { history = true, focus = false } = {}) {
-    if (!["library", "practice", "search", "settings"].includes(page)) page = "library";
+    if (!["home", "mine", "library", "practice", "search", "settings"].includes(page)) page = "home";
     const previous = state.page;
     if (page !== "settings" && ui.settingsDetail) renderSettingsDetail(null);
     if (page === "practice" && previous !== "practice") ui.returnPage = previous;
     state.page = page;
     els.appShell.dataset.page = page;
     document.body.classList.toggle("player-open", page === "practice");
-    try { window.UtaPracticeAndroid?.setPlayerAppearance?.(page === "practice"); } catch {}
-    const views = { library: els.libraryView, practice: els.playerView, search: els.searchView, settings: byId("settingsView") };
+    document.body.classList.toggle("mine-open", page === "mine");
+    syncAppearance();
+    const views = { home: byId("homeView"), mine: byId("mineView"), library: els.libraryView, practice: els.playerView, search: els.searchView, settings: byId("settingsView") };
     for (const [name, element] of Object.entries(views)) if (element) element.hidden = name !== page;
     document.querySelectorAll("[data-page]").forEach((button) => {
       if (button === els.appShell) return;
-      const active = button.dataset.page === page;
+      const active = button.dataset.page === page || (page === "library" && button.dataset.page === "mine");
       button.classList.toggle("active", active);
       if (active) button.setAttribute("aria-current", "page");
       else button.removeAttribute("aria-current");
     });
-    if (byId("bottomNav")) byId("bottomNav").hidden = page === "practice" || page === "settings";
+    updateSearchView();
     if (els.sidebar) els.sidebar.classList.remove("open");
     els.appShell.classList.remove("sidebar-open");
-    if (history && previous !== page) window.history.pushState({ uta: true, page, depth: (window.history.state?.depth || 0) + 1 }, "", `#${page}`);
+    if (history && previous !== page) window.history.pushState({ uta: true, page, searchResults: page === "search" && ui.searchResults, depth: (window.history.state?.depth || 0) + 1 }, "", `#${page}`);
     if (page === "settings") loadJobs().then(scheduleJobPollingIfNeeded).catch((error) => showToast(error.message));
     updatePlayer();
+    if (previous !== page) window.scrollTo(0, 0);
     if (page === "practice" && state.followLyrics) requestAnimationFrame(scrollToActiveLyric);
-    if (focus) (byId(page === "practice" ? "playerBack" : page === "search" ? "searchHeading" : page === "settings" ? "settingsHeading" : "libraryHeading"))?.focus({ preventScroll: true });
+    if (focus) (byId(page === "practice" ? "playerBack" : page === "search" ? "searchHeading" : page === "settings" ? "settingsHeading" : page === "mine" ? "mineMenu" : page === "home" ? "homeFeatured" : "libraryHeading"))?.focus({ preventScroll: true });
   }
 
   function visibleSongs() {
@@ -117,6 +194,7 @@
   }
 
   function renderLibrary() {
+    updateMine();
     const songs = visibleSongs();
     const fragment = document.createDocumentFragment();
     text("libraryCount", `${songs.length} 首`);
@@ -254,7 +332,7 @@
       if (!button) continue;
       const playbackIcon = playing ? "pause" : "play";
       if (button.dataset.playbackIcon !== playbackIcon) {
-        button.innerHTML = icon(playbackIcon);
+        button.innerHTML = icon(id === "miniPlay" ? "mini-" + playbackIcon : playbackIcon);
         button.dataset.playbackIcon = playbackIcon;
       }
       button.setAttribute("aria-label", playing ? "暂停" : "播放");
@@ -343,7 +421,18 @@
         ui.queue = ui.queue.filter((item) => item !== name);
         renderQueue(); updatePlayer(); saveSession(true);
       });
-      row.append(button, remove);
+      const move = document.createElement("button");
+      move.type = "button"; move.className = "queue-move icon-button";
+      move.innerHTML = icon("up");
+      move.setAttribute("aria-label", `上移 ${songTitle(song)}`);
+      move.disabled = ui.queue.indexOf(name) === 0;
+      move.addEventListener("click", () => {
+        const index = ui.queue.indexOf(name);
+        if (index < 1) return;
+        [ui.queue[index - 1], ui.queue[index]] = [ui.queue[index], ui.queue[index - 1]];
+        renderQueue(); saveSession(true);
+      });
+      row.append(button, remove, move);
       fragment.append(row);
     }
     byId("queueList")?.replaceChildren(fragment);
@@ -362,6 +451,7 @@
   function openSongMenu(song) {
     if (!song) return;
     ui.menuSong = song;
+    byId("songMenuDialog").dataset.context = state.page === "practice" ? "player" : "list";
     updateLearnedAction(song);
     text("songMenuTitle", songTitle(song));
     text("songMenuArtist", songArtist(song) || "未知歌手");
@@ -433,10 +523,11 @@
       els.displayMode.value = state.displayMode; els.rubyToggle.checked = state.showRuby;
       els.alignGroup.querySelectorAll("[data-align]").forEach((button) => button.classList.toggle("active", button.dataset.align === state.align));
     }
-    state.page = "library";
+    state.page = "home";
     const routePage = location.hash.slice(1).split("/")[0];
     const initialDetail = location.hash.split("/")[1];
-    const initialPage = ["search", "settings"].includes(routePage) ? routePage : "library";
+    const initialPage = ["home", "mine", "library", "search", "settings"].includes(routePage) ? routePage : "home";
+    ui.searchResults = false;
     navigate(initialPage, { history: false });
     if (initialPage === "settings") renderSettingsDetail(initialDetail);
     window.history.replaceState({ uta: true, page: initialPage, settingsDetail: ui.settingsDetail, depth: 0 }, "", `#${initialPage}${ui.settingsDetail ? "/" + ui.settingsDetail : ""}`);
@@ -463,9 +554,37 @@
     if (button) navigate(button.dataset.page, { focus: true });
   });
   on("playerBack", "click", () => goBack());
+  on("libraryBack", "click", backLibrary);
+  on("searchLyrics", "click", beginSearch);
+  on("searchBack", "click", () => { if (ui.searchResults) goBack(); else navigate("settings"); });
+  on("searchFilters", "click", () => openSheet("searchToolsDialog"));
+  document.querySelectorAll("[data-query]").forEach((button) => button.addEventListener("click", () => {
+    byId("searchQueryInput").value = button.dataset.query; byId("searchLyrics").click();
+  }));
+  document.querySelectorAll("[data-collection]").forEach((button) => button.addEventListener("click", () => showCollection(button.dataset.collection)));
+  document.querySelectorAll("[data-home-category]").forEach((button) => button.addEventListener("click", () => {
+    if (button.dataset.homeCategory === "all") { byId("homeFeatured").scrollLeft = 0; return; }
+    if (button.dataset.homeCategory === "lyrics") { navigate("search"); return; }
+    showCollection(button.dataset.homeCategory === "music" ? "all" : button.dataset.homeCategory);
+  }));
+  document.querySelectorAll("[data-mine-tab]").forEach((button) => button.addEventListener("click", () => {
+    ui.mineTab = button.dataset.mineTab;
+    document.querySelectorAll("[data-mine-tab]").forEach((node) => { node.classList.toggle("active", node === button); node.setAttribute("aria-pressed", String(node === button)); });
+    updateMine();
+  }));
+  on("mineCollection", "click", () => showCollection(ui.mineTab));
+  for (const id of ["mineRecent", "mineQueueEntry"]) on(id, "click", () => { renderQueue(); openSheet("queueDialog"); });
+  on("mineShuffle", "click", () => {
+    const queue = core.buildQueue(state.songs);
+    if (!queue.length) return;
+    ui.mode = "shuffle"; selectSong(queue[Math.floor(Math.random() * queue.length)], { queue });
+  });
+  on("discoveryPlaylists", "click", () => openSheet("playlistToolsDialog"));
+  on("queueReverse", "click", () => { ui.queue.reverse(); renderQueue(); saveSession(true); });
   window.addEventListener("popstate", (event) => {
     document.querySelectorAll("dialog[open]").forEach((dialog) => dialog.close());
-    navigate(event.state?.page || "library", { history: false, focus: true });
+    ui.searchResults = Boolean(event.state?.searchResults);
+    navigate(event.state?.page || "home", { history: false, focus: true });
     if (state.page === "settings") renderSettingsDetail(event.state?.settingsDetail);
   });
   on("settingsBack", "click", backSettings);
@@ -477,15 +596,12 @@
     if (event.key === "Enter" && !event.isComposing) { event.preventDefault(); byId("searchLyrics").click(); }
   });
   document.querySelectorAll("[data-search-tab]").forEach((button) => button.addEventListener("click", () => {
-    const tab = button.dataset.searchTab;
+    ui.searchTab = button.dataset.searchTab;
     document.querySelectorAll("[data-search-tab]").forEach((node) => {
       const selected = node === button;
       node.classList.toggle("active", selected); node.setAttribute("aria-selected", String(selected));
     });
-    byId("musicSearchPane").hidden = tab === "lyrics";
-    byId("lyricSearchPane").hidden = tab === "music";
-    byId("searchFilterRow").hidden = tab === "music";
-    byId("searchLyricsStatus").hidden = tab === "music";
+    updateSearchSections();
   }));
   document.querySelectorAll("#settingsView .settings-stack > details").forEach((panel) => {
     panel.querySelector("summary").addEventListener("click", (event) => {
@@ -610,6 +726,11 @@
   on("menuPractice", "click", () => withMenuSong(async (song) => { if (await ensureSelected(song)) { navigate("practice"); openSheet("practiceSettingsDialog"); } }));
   on("menuEdit", "click", () => withMenuSong(async (song) => { if (await ensureSelected(song)) els.editLyrics.click(); }));
   on("menuAnnotate", "click", () => withMenuSong((song) => window.UtaLocalLyrics.openSong(song.name)));
+  on("menuInfo", "click", () => withMenuSong(async (song) => {
+    text("infoSongTitle", songTitle(song)); text("infoSongArtist", songArtist(song) || "未知歌手");
+    text("infoSongAlbum", song.album || "未标注"); text("infoSongSource", song.source?.provider || "本地导入");
+    openSheet("songInfoDialog");
+  }));
   on("menuRename", "click", () => withMenuSong(async (song) => {
     state.renameTarget = song.name; els.renameSongInput.value = song.title || song.name; els.renameError.textContent = "";
     els.renameDialog.showModal(); els.renameSongInput.focus(); els.renameSongInput.select();
@@ -660,10 +781,15 @@
   for (const id of ["displayMode", "rubyToggle", "alignGroup", "learnedInput"]) on(id, id === "alignGroup" ? "click" : "change", () => { updatePlayer(); saveSession(true); });
   window.addEventListener("pagehide", () => saveSession(true));
   document.addEventListener("visibilitychange", () => { if (document.hidden) saveSession(true); });
+  function backLibrary() {
+    navigate("mine", { history: false, focus: true });
+    window.history.replaceState({ uta: true, page: "mine", depth: window.history.state?.depth || 0 }, "", "#mine");
+  }
   function goBack() {
     if (window.history.state?.uta && window.history.state.depth > 0) window.history.back();
     else {
-      const page = state.page === "practice" ? ui.returnPage || "library" : "library";
+      const page = state.page === "practice" ? ui.returnPage || "home" : state.page === "library" ? "mine" : "home";
+      ui.searchResults = false;
       navigate(page, { history: false, focus: true });
       window.history.replaceState({ uta: true, page, depth: 0 }, "", `#${page}`);
     }
@@ -672,7 +798,8 @@
     const dialogs = Array.from(document.querySelectorAll("dialog[open]"));
     if (dialogs.length) { dialogs[dialogs.length - 1].close(); return true; }
     if (ui.settingsDetail) { backSettings(); return true; }
-    if (state.page !== "library") { goBack(); return true; }
+    if (state.page === "library") { backLibrary(); return true; }
+    if (state.page !== "home") { goBack(); return true; }
     return false;
   }
   window.UtaShell = { initialize, navigate, renderLibrary, updatePlayer, togglePlayback, selectSong, showLyricsWorkspace, openDownloadOptions, closeDownloadOptions, handleBack };

@@ -59,7 +59,8 @@
   }
 
   function loadBridgeBase() {
-    const saved = localStorage.getItem(storageKey);
+    let saved = null;
+    try { saved = localStorage.getItem(storageKey); } catch { /* Storage may be disabled; use same-origin requests. */ }
     if (saved) {
       const host = window.location.hostname || "127.0.0.1";
       if (saved === `http://${host}:8503` || saved === "http://127.0.0.1:8503") {
@@ -77,7 +78,7 @@
   function setBridgeBase(value) {
     const normalized = String(value || "").trim().replace(/\/+$/, "");
     els.bridgeUrl.value = normalized;
-    localStorage.setItem(storageKey, normalized);
+    try { localStorage.setItem(storageKey, normalized); } catch { /* Keep the selected connection for this session. */ }
     if (isAndroid) window.UtaPracticeAndroid.setNeteaseBridgeUrl(normalized);
   }
 
@@ -357,7 +358,7 @@
     } catch (error) {
       state.results = [];
       renderResults();
-      setResultStatus(error.message, "error");
+      setResultStatus("歌曲搜索暂不可用，请稍后重试", "error");
     } finally {
       els.search.disabled = false;
     }

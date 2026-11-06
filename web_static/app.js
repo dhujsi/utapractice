@@ -1,5 +1,5 @@
 const state = {
-  page: "library",
+  page: "home",
   songs: [],
   current: null,
   lyrics: [],
@@ -277,6 +277,8 @@ function setApkSyncProgress(progress) {
   if (!els.apkSyncProgress) return;
   const value = Math.max(0, Math.min(100, Number(progress) || 0));
   els.apkSyncProgress.style.width = `${value}%`;
+  const progressRow = els.apkSyncProgress.closest(".apk-sync-progress");
+  if (progressRow) progressRow.hidden = value <= 0 || value >= 100;
 }
 
 function initAndroidBridge() {
@@ -1636,11 +1638,11 @@ async function searchAll() {
         ? `搜索完成，但 ${errorCount} 个来源均失败`
         : "没有找到歌词";
     setWorkspaceStatus(doneMessage);
-    setSearchLyricsStatus(doneMessage);
+    setSearchLyricsStatus(errorCount ? `${errorCount} 个歌词来源暂不可用` : "");
   } catch (error) {
     const failedMessage = `搜索失败：${error.message}`;
     setWorkspaceStatus(failedMessage);
-    setSearchLyricsStatus(failedMessage);
+    setSearchLyricsStatus("歌词搜索暂不可用，请稍后重试");
     showToast("搜索失败");
   } finally {
     els.searchLyrics.disabled = false;
