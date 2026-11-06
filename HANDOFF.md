@@ -1,5 +1,9 @@
 # 交接
 
+正在执行新一轮整页还原：规范 `docs/superpowers/specs/2026-11-06-pixel-fidelity-design.md`，计划 `docs/superpowers/plans/2026-11-06-pixel-fidelity.md`。用户最新要求比较用Sol，实现用Astra；每页原图/真机/50%叠图/完整差分。新增首页/搜索入口/游客我的真实参考在 `docs/design/references/netease-9.6.20/pixel/`；**下文“我的受登录限制”已证伪，关闭两层登录提示后能进入完整游客我的**，本轮恢复首页/搜索/我的三根页，本地歌库为我的子页。当前仍未完成，0.4.1仍是已安装历史版本，不能把规划或功能测试当新版视觉验收。
+
+已增加 `scripts/compare-ui.py`：输入清单生成等尺寸原图、实测图、50%叠图、完整差分与可调透明度HTML；不自动对齐、缩放或遮罩，尺寸不符即拒绝。额外官方模板含本地空库、歌词更多和字号弹层。只用米6d4bad679/用户10，Root独占ADB；字体未改、媒体暂停、旋转已恢复auto1/rotation0。
+
 当前分支 `codex/mobile-player`，未推送或部署。2026-11-06完成0.4.1（versionCode15），已安装到米6用户10并实际逐页截图。**用户已明确否定0.3.0，当前视觉仍未获得用户接受。** 最新真机证据见 `docs/qa/mi6-0.4.1.md`，原图对照 `dist/qa-mi6-0.4.1/index.html`。
 
 对照页已通过现有ShareBox提供HTTP预览，不再只给本地HTML路径：`http://192.168.68.100:17861/utapractice-ui-0.4.1/`；外网已连Tailscale时可用 `http://100.103.185.4:17861/utapractice-ui-0.4.1/`。页面提供完整截图ZIP和旧0.4.0浏览器对照入口。已用Chrome实际打开最新/旧版页面，14/16张嵌入图片均加载成功，ZIP返回200；只复制报告文件到既有ShareBox，没有启动服务或修改网络配置。
