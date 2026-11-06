@@ -174,4 +174,4 @@ Windows 使用 `android\gradlew.bat -p android assembleDebug`。APK 输出为 `a
 
 0.2.2 补充了原生文件选择、空文件重试、BOM 歌词与 Activity 回收后的实际验收，见 [原生导入记录](docs/qa/mi6-0.2.2.md)。
 
-0.3.0已被用户否定。0.4.0直接对照真实网易云9.6.20重做暖灰歌词页、无圈主播放、单行mini、文字导航、队列、歌曲菜单及设置二级导航，见 [当前规范](docs/design/netease-fidelity.md) 和 [逐页核对与验证范围](docs/qa/netease-fidelity-0.4.0.md)。搜索先显示结果，选中歌曲或歌词后才进入下载或工坊；分享发送歌名/歌手文字。安装包位于 `dist/utapractice-0.4.0-debug.apk`，原图对照入口 `dist/qa-player-0.4.0/index.html`。米6离线，本轮仅有浏览器截图和构建验证，实机安装、WebView74截图与原生分享仍待完成。
+0.3.0已被用户否定。0.4.0直接对照真实网易云9.6.20重做暖灰歌词页、无圈主播放、单行mini、文字导航、队列、歌曲菜单及设置二级导航，见 [当前规范](docs/design/netease-fidelity.md) 和 [逐页核对与验证范围](docs/qa/netease-fidelity-0.4.0.md)。搜索先显示结果，选中歌曲或歌词后才进入下载或工坊；分享发送歌名/歌手文字。随后恢复PVE到Ubuntu的USB透传，0.4.1已实际安装到米6/WebView74并补齐各页截图、触摸、返回和原生分享选择器检查，见 [最新真机记录](docs/qa/mi6-0.4.1.md)。当前安装包 `dist/utapractice-0.4.1-debug.apk`，原图对照入口 `dist/qa-mi6-0.4.1/index.html`。真实单曲下载及后台媒体行为仍待验证，视觉仍由用户判断。

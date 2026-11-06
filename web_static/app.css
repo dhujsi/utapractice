@@ -241,7 +241,7 @@ dialog::backdrop { background: #11151b70;  }
 .sheet-header h2 sup { margin-left: 3px; font-size: 11px; vertical-align: super; }
 .queue-origin { margin: 10px 16px 8px; color: #8a8a97; font-size: 12px; }
 .queue-list { flex: 1; padding: 0 16px; overflow-y: auto; min-height: 0; }
-.queue-footer { flex-shrink: 0; padding: 16px; }
+.queue-footer { flex-shrink: 0; padding: 16px 16px 0; }
 .queue-footer button { display: flex; align-items: center; justify-content: center; width: 154px; height: 44px; padding: 0; border: 0; border-radius: 10px; background: #fff; font-size: 13px; font-weight: 400; }
 #queueModeIcon { position: relative; display: flex; margin-right: 8px; }
 #queueModeIcon .icon { width: 20px; height: 20px; }
