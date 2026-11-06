@@ -2,6 +2,8 @@
 
 当前分支 `codex/mobile-player`，未推送或部署。2026-11-06完成0.4.1（versionCode15），已安装到米6用户10并实际逐页截图。**用户已明确否定0.3.0，当前视觉仍未获得用户接受。** 最新真机证据见 `docs/qa/mi6-0.4.1.md`，原图对照 `dist/qa-mi6-0.4.1/index.html`。
 
+对照页已通过现有ShareBox提供HTTP预览，不再只给本地HTML路径：`http://192.168.68.100:17861/utapractice-ui-0.4.1/`；外网已连Tailscale时可用 `http://100.103.185.4:17861/utapractice-ui-0.4.1/`。页面提供完整截图ZIP和旧0.4.0浏览器对照入口。已用Chrome实际打开最新/旧版页面，14/16张嵌入图片均加载成功，ZIP返回200；只复制报告文件到既有ShareBox，没有启动服务或修改网络配置。
+
 此前只看Ubuntu的ADB列表便说米6“离线”是检查不完整：PVE宿主机9-1排查时仍能读到d4bad679，但Ubuntu没有枚举设备。仅重新挂接VM102的usb3（host=9-1）后恢复。配置与备份diff为空，ADB server PID保持1621939，没有重启ADB或碰其他手机。下次须继续查宿主机/USB链路，不再直接归因于手机。
 
 上一轮根因是把真实网易云截图转成了自定样式规范，再按自己的规范检查，偏离用户“照原图建立UI”的要求。旧 `docs/design/netease-reference.md` 视觉方案已撤回，官方来源证据仍有效。当前规范 `docs/design/netease-fidelity.md`，计划 `docs/superpowers/plans/2026-11-06-netease-fidelity.md`，逐项核对和边界见 `docs/qa/netease-fidelity-0.4.0.md`。
