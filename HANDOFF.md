@@ -1,6 +1,6 @@
 # 交接
 
-正在执行新一轮整页还原：规范 `docs/superpowers/specs/2026-11-06-pixel-fidelity-design.md`，计划 `docs/superpowers/plans/2026-11-06-pixel-fidelity.md`。用户最新要求比较用Sol，实现用Astra；每页原图/真机/50%叠图/完整差分。新增首页/搜索入口/游客我的真实参考在 `docs/design/references/netease-9.6.20/pixel/`；**下文“我的受登录限制”已证伪，关闭两层登录提示后能进入完整游客我的**，本轮恢复首页/搜索/我的三根页，本地歌库为我的子页。当前仍未完成，0.4.1仍是已安装历史版本，不能把规划或功能测试当新版视觉验收。
+正在执行新一轮整页还原：规范 `docs/superpowers/specs/2026-11-06-pixel-fidelity-design.md`，计划 `docs/superpowers/plans/2026-11-06-pixel-fidelity.md`。用户最新要求比较用Sol，实现用Astra；每页原图/真机/50%叠图/完整差分。新增首页/搜索入口/游客我的真实参考在 `docs/design/references/netease-9.6.20/pixel/`；**下文“我的受登录限制”已证伪，关闭两层登录提示后能进入完整游客我的**，本轮恢复首页/搜索/我的三根页，本地歌库为我的子页。0.5.0/code16候选已安装；当前修复提交a8bc25d，135Node/39浏览器通过，三个代码问题经Sol复审通过。47状态首轮叠图和235条观察完成，最终修复版正在复拍，尚未宣称视觉通过。0.4.1是历史版本。
 
 已增加 `scripts/compare-ui.py`：输入清单生成等尺寸原图、实测图、50%叠图、完整差分与可调透明度HTML；不自动对齐、缩放或遮罩，尺寸不符即拒绝。额外官方模板含本地空库、歌词更多和字号弹层。只用米6d4bad679/用户10，Root独占ADB；字体未改、媒体暂停、旋转已恢复auto1/rotation0。
 

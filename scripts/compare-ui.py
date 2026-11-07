@@ -81,7 +81,9 @@ def generate(manifest_path, output, require_reviewed=False):
         prefix = f"images/{key}"
         # Byte-identical copies preserve the full original evidence.
         for suffix, source in zip(("reference", "actual"), paths):
-            shutil.copyfile(source, output / f"{prefix}-{suffix}.png")
+            destination = output / f"{prefix}-{suffix}.png"
+            if source != destination.resolve():
+                shutil.copyfile(source, destination)
         with Image.open(paths[0]) as source_ref, Image.open(paths[1]) as source_actual:
             reference, actual = source_ref.convert("RGB"), source_actual.convert("RGB")
             Image.blend(reference, actual, .5).save(output / f"{prefix}-overlay.png")
@@ -111,14 +113,19 @@ def generate(manifest_path, output, require_reviewed=False):
     nav = "".join(f'<a href="#{esc(p["id"])}">{esc(p["name"])}</a>' for p in pages)
     reviewed = sum(len(p.get("observations", [])) >= 5 for p in pages)
     title = manifest.get("title", "UtaPractice 米6逐页叠图")
+    downloads = " · ".join(f'<a href="{esc(item["href"])}">{esc(item["label"])}</a>'
+                           for item in manifest.get("downloads", []))
     document = f'''<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{esc(title)}</title><style>{STYLE}</style>
 <h1>{esc(title)}</h1><p>共 {len(pages)} 个页面／状态，已记录五项观察 {reviewed} 项。原图与实测图尺寸相同，未拉伸、平移或遮罩；点击图片打开完整分辨率。</p>
 <p class="meta">{esc(manifest.get("notes", ""))}</p><p class="meta">差分包含不同歌曲、图片、系统时间和业务内容；全屏误差不能作为视觉质量的分数。模板不同的业务页只比较明确列出的组件。</p>
-<nav>{nav}</nav>{"".join(sections)}
+<p>{downloads}</p><nav>{nav}</nav>{"".join(sections)}
 <script>document.querySelectorAll('.opacity').forEach(function(input){{input.addEventListener('input',function(){{var d=input.closest('details');d.querySelector('.blend img+img').style.opacity=input.value/100;d.querySelector('output').textContent=input.value+'%';}});}});</script></html>'''
     (output / "index.html").write_text(document, encoding="utf-8")
     (output / "metrics.json").write_text(json.dumps(results, ensure_ascii=False, indent=2)+"\n", encoding="utf-8")
-    (output / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2)+"\n", encoding="utf-8")
+    portable = {**manifest, "pages": [{**page,
+                "reference": f'images/{page["id"]}-reference.png',
+                "actual": f'images/{page["id"]}-actual.png'} for page in pages]}
+    (output / "manifest.json").write_text(json.dumps(portable, ensure_ascii=False, indent=2)+"\n", encoding="utf-8")
     return len(pages), reviewed
 
 
