@@ -92,7 +92,7 @@
               <summary>免扫码登录（手机验证码 / 粘贴 Cookie）</summary>
               <p class="status-line" id="neteaseNoScanStatus"></p>
               <label class="field">
-                <span>手机号（验证码登录）</span>
+                <span>手机号</span>
                 <div class="netease-phone-row netease-phone-number">
                   <input id="neteaseCountryCode" type="tel" value="86" inputmode="numeric" aria-label="国家区号">
                   <input id="neteasePhone" type="tel" inputmode="numeric" autocomplete="tel" placeholder="手机号">
@@ -108,7 +108,7 @@
               <div class="button-row">
                 <button type="button" id="neteaseCaptchaLogin" class="wide-button">验证码登录</button>
               </div>
-              <label class="field">
+              <label class="field field-multiline">
                 <span>粘贴 Cookie 登录（官方网页登录后复制）</span>
                 <textarea id="neteaseCookieInput" rows="3" placeholder="MUSIC_U=xxx; __csrf=xxx; ..."></textarea>
               </label>
@@ -130,10 +130,10 @@
         </details>
         <details class="panel control-disclosure apk-only-panel" id="apkSyncPanel" data-settings-title="本机同步" hidden>
           <summary><span class="disclosure-title"><strong>本机同步</strong><small>APK 离线歌曲管理</small></span></summary>
-          <div class="disclosure-content"><div class="settings-group"><h3 class="group-heading">本机同步</h3>
+          <div class="disclosure-content"><div class="settings-group"><h3 class="group-heading">可选同步服务</h3>
             <label class="field">
-              <span>可选同步后端地址</span>
-              <input id="apkServerUrl" type="url" placeholder="http://your-server.local:8502">
+              <span>同步地址</span>
+              <input id="apkServerUrl" type="url" aria-label="可选同步后端地址" placeholder="http://your-server.local:8502">
             </label>
             <div class="button-row">
               <button type="button" id="apkSyncAll">同步全部</button>
@@ -149,10 +149,10 @@
           <div class="section-heading">
             <h2>生成服务</h2>
           </div>
-          <form id="aiSettingsForm"><div class="settings-group"><h3 class="group-heading">生成服务</h3>
+          <form id="aiSettingsForm"><div class="settings-group"><h3 class="group-heading">OpenAI 兼容服务</h3>
           <label class="field">
-            <span>OpenAI 兼容 Base URL</span>
-            <input id="baseUrlInput" type="url" placeholder="https://api.openai.com/v1">
+            <span>接口地址</span>
+            <input id="baseUrlInput" type="url" aria-label="OpenAI 兼容 Base URL" placeholder="https://api.openai.com/v1">
           </label>
           <label class="field">
             <span>API Key</span>

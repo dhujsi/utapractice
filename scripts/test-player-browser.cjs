@@ -577,6 +577,185 @@ for key, title, audio in [('alpha','晨间练习',True),('beta','夜色中的歌
   await blockedPage.close();
   assert.deepEqual(errors, []);
   pass("disabled storage preserves real navigation, playback and typography controls");
+  const historyPage = await context.newPage();
+  historyPage.on("pageerror", (error) => errors.push(error.message));
+  for (const firstBack of ["toolbar", "android"]) {
+    await historyPage.goto(url);
+    await historyPage.reload();
+    await historyPage.locator('#bottomNav [data-page="mine"]').click();
+    await historyPage.locator("#mineLocal").click();
+    if (firstBack === "toolbar") await historyPage.locator("#libraryBack").click();
+    else await historyPage.evaluate(() => window.UtaShell.handleBack());
+    await historyPage.waitForSelector("#mineView:visible");
+    await historyPage.evaluate(() => window.UtaShell.handleBack());
+    await historyPage.waitForSelector("#homeView:visible", { timeout: 2000 });
+  }
+  await historyPage.goto(url + "#library");
+  await historyPage.reload();
+  await historyPage.locator("#libraryBack").click();
+  await historyPage.waitForSelector("#mineView:visible");
+  await historyPage.evaluate(() => window.UtaShell.handleBack());
+  await historyPage.waitForSelector("#homeView:visible");
+  pass("library toolbar and Android Back reuse mine history, with a direct-library fallback to mine then home");
+  await historyPage.locator('#bottomNav [data-page="search"]').click();
+  await historyPage.locator("#searchQueryInput").fill("晨间");
+  await historyPage.locator("#searchLyrics").click();
+  await historyPage.locator('[data-search-tab="lyrics"]').click();
+  await historyPage.locator("#miniOpen").click();
+  await historyPage.locator("#playerLibrary").click();
+  await historyPage.locator('#bottomNav [data-page="search"]').click();
+  await historyPage.waitForSelector("#searchView.has-results:visible");
+  await historyPage.locator("#searchBack").click();
+  await historyPage.waitForSelector("#searchDiscovery:visible", { timeout: 2000 });
+  await historyPage.goForward();
+  await historyPage.waitForSelector("#searchView.has-results:visible");
+  assert.equal(await historyPage.locator('[data-search-tab="lyrics"]').getAttribute("aria-selected"), "true");
+  await historyPage.evaluate(() => window.UtaShell.handleBack());
+  await historyPage.waitForSelector("#searchDiscovery:visible");
+  await historyPage.goBack();
+  await historyPage.waitForSelector("#libraryView:visible");
+  pass("reentered search results return to search root before library and preserve Forward and the selected tab");
+  const reviewSongs = await (await fetch(`${url}/api/songs`)).json();
+  for (const song of reviewSongs) {
+    const response = await fetch(`${url}/api/songs/${encodeURIComponent(song.name)}/meta`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ learned: song.name === "alpha" || song.name === "lyrics" }) });
+    assert.ok(response.ok, `fixture metadata must save for ${song.name}`);
+  }
+  await historyPage.goto(url + "#mine");
+  await historyPage.reload();
+  await historyPage.locator('[data-mine-tab="learned"]').click();
+  await historyPage.waitForFunction(() => document.getElementById("mineCollectionCount").textContent === "2 首");
+  await historyPage.locator("#mineShuffle").click();
+  await historyPage.waitForSelector("#playerView:visible");
+  await historyPage.locator("#openQueue").click();
+  assert.equal(await historyPage.locator(".queue-item").count(), 1, "learned shuffle must only enqueue playable learned songs");
+  const learnedTitle = reviewSongs.find((song) => song.name === "alpha").title;
+  assert.equal(await historyPage.locator(".queue-item-main .song-title").textContent(), learnedTitle);
+  await historyPage.keyboard.press("Escape");
+  await historyPage.locator("#playerBack").click();
+  await historyPage.locator('[data-mine-tab="unlearned"]').click();
+  await historyPage.locator("#mineShuffle").click();
+  await historyPage.locator("#openQueue").click();
+  const unlearnedQueue = await historyPage.locator(".queue-item-main .song-title").allTextContents();
+  const practiceTitle = reviewSongs.find((song) => song.name !== "alpha" && song.audio_playable).title;
+  assert.ok(unlearnedQueue.includes(practiceTitle) && !unlearnedQueue.includes(learnedTitle), "practice shuffle must exclude learned songs");
+  await historyPage.keyboard.press("Escape");
+  for (const [file, expectedCount] of [["alpha.json", "1 首"], ["lyrics.json", "0 首"]]) {
+    const response = await fetch(`${url}/api/songs/${file.slice(0, -5)}/meta`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ learned: false }) });
+    assert.ok(response.ok);
+    await historyPage.goto(url + "#mine"); await historyPage.reload();
+    await historyPage.locator('[data-mine-tab="learned"]').click();
+    await historyPage.waitForFunction((count) => document.getElementById("mineCollectionCount").textContent === count, expectedCount);
+    assert.equal(await historyPage.locator("#mineShuffle").isEnabled(), false, "a lyrics-only or empty learned collection must disable shuffle");
+  }
+  pass("mine shuffle follows learned/practice collections and disables collections with no playable audio");
+  await historyPage.locator("#mineCollection").click();
+  await historyPage.locator("#librarySearchInput").fill("__no_matches__");
+  assert.equal(await historyPage.locator(".library-empty-illustration").isVisible(), true);
+  await historyPage.locator("#clearLibraryFilters").click();
+  assert.equal(await historyPage.locator("#librarySearchInput").inputValue(), "");
+  assert.equal(await historyPage.locator('[data-library-filter="all"]').getAttribute("aria-pressed"), "true");
+  assert.ok(await historyPage.locator(".library-item").count() >= 3, "clearing the unmatched filter must restore the untouched library");
+  await historyPage.close();
+  pass("unmatched library shows its empty illustration and clears query and category through a real recovery action");
+  const narrowPage = await context.newPage();
+  narrowPage.on("pageerror", (error) => errors.push(error.message));
+  // The native-only sync field needs the bridge capability; all DOM and API reads remain real.
+  await narrowPage.addInitScript(() => {
+    let bridgeUrl = "";
+    window.UtaPracticeAndroid = {
+      getServerUrl: () => "", getNeteaseBridgeUrl: () => bridgeUrl,
+      setNeteaseBridgeUrl: (value) => { bridgeUrl = value; },
+      apiRequest: () => JSON.stringify({ connected: false, error: "浏览器测试未接入原生网络" }),
+    };
+  });
+  await narrowPage.goto(url + "#mine");
+  await narrowPage.locator("#mineMenu").click();
+  for (const width of [320, 360]) {
+    await narrowPage.setViewportSize({ width, height: 616 });
+    for (const [panel, fields] of [["settingsAiPanel", ["baseUrlInput", "apiKeyInput", "modelInput"]], ["apkSyncPanel", ["apkServerUrl"]], ["settingsNeteasePanel", ["neteaseBridgeUrl"]]]) {
+      await narrowPage.locator(`#${panel} > summary`).click();
+      if (panel === "settingsNeteasePanel") await narrowPage.locator(".netease-connection > summary").click();
+      for (const id of fields) {
+        const field = await narrowPage.locator("#" + id).evaluate((input) => {
+          const label = input.closest(".field").querySelector("span"), range = document.createRange();
+          range.selectNodeContents(label);
+          const text = range.getBoundingClientRect(), box = label.getBoundingClientRect(), entry = input.getBoundingClientRect();
+          return { lines: new Set(Array.from(range.getClientRects(), (rect) => Math.round(rect.y))).size, textWidth: text.width, labelWidth: box.width,
+            labelRight: box.right, inputLeft: entry.left, inputRight: entry.right, inputWidth: entry.width, viewport: innerWidth };
+        });
+        assert.equal(field.lines, 1, `${id} label must stay on one readable line at ${width}px: ${JSON.stringify(field)}`);
+        assert.ok(field.textWidth <= field.labelWidth + 1 && field.labelRight <= field.inputLeft, `${id} label must fit without overlapping its input`);
+        assert.ok(field.inputWidth >= 100 && field.inputRight <= field.viewport - 16, `${id} must retain usable input space`);
+      }
+      await narrowPage.locator("#settingsBack").click();
+    }
+  }
+  pass("narrow AI, sync and bridge settings keep labels on one line with usable nonoverlapping inputs");
+  const longSongPath = path.join(data, "songs/alpha.json");
+  const longSong = JSON.parse(fs.readFileSync(longSongPath, "utf8"));
+  longSong.title = "夜色中的歌 — 一首用于验证很长标题仍然显示歌手的歌曲";
+  longSong.artists = ["测试歌手与特别嘉宾"];
+  fs.writeFileSync(longSongPath, JSON.stringify(longSong));
+  await narrowPage.goto(url + "#library");
+  await narrowPage.reload();
+  await narrowPage.locator('.library-item[data-song-name="alpha"] .library-item-main').click();
+  await narrowPage.locator("#playButton").click();
+  await narrowPage.locator("#playerBack").click();
+  for (const width of [320, 360, 390]) {
+    await narrowPage.setViewportSize({ width, height: 616 });
+    for (const rootPage of ["home", "search", "mine"]) {
+      await narrowPage.locator(`#bottomNav [data-page="${rootPage}"]`).click();
+      const mini = await narrowPage.locator(".mini-copy").evaluate((copy) => {
+        const title = document.getElementById("miniTitle"), artist = document.getElementById("miniArtist");
+        const bounds = copy.getBoundingClientRect(), titleBox = title.getBoundingClientRect(), artistBox = artist.getBoundingClientRect();
+        return { title: title.textContent, artist: artist.textContent, left: bounds.left, right: bounds.right,
+          titleLeft: titleBox.left, titleRight: titleBox.right, titleWidth: titleBox.width, artistLeft: artistBox.left, artistRight: artistBox.right,
+          artistWidth: artistBox.width, artistFont: parseFloat(getComputedStyle(artist).fontSize), titleY: titleBox.y, artistY: artistBox.y };
+      });
+      assert.equal(mini.title, longSong.title); assert.equal(mini.artist, longSong.artists[0]);
+      assert.ok(mini.artistLeft >= mini.left && mini.artistRight <= mini.right + 1, `artist must remain inside the mini-player on ${rootPage} at ${width}px: ${JSON.stringify(mini)}`);
+      assert.ok(mini.artistWidth >= mini.artistFont * 3, "artist must reserve readable space even with an overflowing title");
+      assert.ok(mini.titleLeft >= mini.left && mini.titleRight <= mini.artistLeft + 1 && mini.titleWidth >= 40, "title and artist must each retain nonoverlapping visible space");
+      assert.ok(Math.abs(mini.titleY - mini.artistY) < 5, "mini title and artist must stay on the same line");
+    }
+  }
+  pass("long mini-player titles retain a separate visible artist on home, search and mine at mobile widths");
+  await narrowPage.setViewportSize({ width: 360, height: 616 });
+  await narrowPage.locator("#miniOpen").click();
+  const checkSheetTitle = async (id) => {
+    const title = await narrowPage.locator("#" + id).evaluate((node) => {
+      const box = node.getBoundingClientRect(), sheet = node.closest("dialog").getBoundingClientRect(), style = getComputedStyle(node);
+      return { size: parseFloat(style.fontSize), weight: Number(style.fontWeight), inset: box.left - sheet.left, right: box.right, sheetRight: sheet.right };
+    });
+    assert.ok(title.size <= 14 && title.weight <= 400, `${id} must use ordinary sheet typography: ${JSON.stringify(title)}`);
+    assert.ok(title.inset >= 17 && title.inset <= 19 && title.right <= title.sheetRight - 17, `${id} must fit the native sheet inset`);
+  };
+  await narrowPage.locator("#openPracticeSettings").click();
+  await checkSheetTitle("practiceSettingsTitle");
+  assert.ok(await narrowPage.locator("#songTitle").evaluate((title) => title.getBoundingClientRect().right <= title.closest("dialog").getBoundingClientRect().right - 18), "the long practice song title must ellipsize inside the sheet");
+  for (const selector of ["#editLyrics", "#keyField > summary", "#displayMode", "#rubyToggle", "#rangeInput", "#learnedInput"]) {
+    const height = await narrowPage.locator(selector).evaluate((node) => (node.closest(".field, .check-row") || node).getBoundingClientRect().height);
+    assert.ok(height >= 44 && height <= 49, `${selector} must keep an ordinary touch row instead of a tall outlined block: ${height}`);
+  }
+  await narrowPage.locator("#keyField > summary").click();
+  assert.equal(await narrowPage.locator("#keySlider").isVisible(), true);
+  assert.equal(await narrowPage.locator("#saveKey").isEnabled(), true);
+  await narrowPage.locator("#editLyrics").click();
+  await checkSheetTitle("lyricsDialogTitle");
+  await narrowPage.keyboard.press("Escape");
+  await narrowPage.locator("#closePracticeSettings").click();
+  await narrowPage.locator("#playerInfo").click(); await checkSheetTitle("songInfoHeading");
+  await narrowPage.locator("#closeSongInfo").click();
+  await narrowPage.locator("#playerMore").click(); await narrowPage.locator("#menuRename").click();
+  await checkSheetTitle("renameDialogTitle"); await narrowPage.keyboard.press("Escape");
+  await narrowPage.locator("#playerMore").click(); await narrowPage.locator("#menuArchive").click();
+  await checkSheetTitle("confirmDialogTitle"); await narrowPage.keyboard.press("Escape");
+  await narrowPage.locator("#openQueue").click();
+  assert.equal(await narrowPage.locator("#queueDialogTitle").evaluate((node) => getComputedStyle(node).fontSize), "18px");
+  assert.equal(await narrowPage.locator("#queueDialogTitle").evaluate((node) => getComputedStyle(node).fontWeight), "700");
+  await narrowPage.close();
+  assert.deepEqual(errors, []);
+  pass("ordinary sheets keep compact regular headings and practice rows while pitch remains usable and queue keeps its own title hierarchy");
   await page.close();
   fs.rmSync(path.join(data, "songs"), { recursive: true });
   fs.mkdirSync(path.join(data, "songs"));

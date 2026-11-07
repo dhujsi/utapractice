@@ -6,7 +6,7 @@ body.player-open .main-content { padding: 0; }
 .player-header .icon-button { color: #c4c2c2; flex-shrink: 0; }
 .player-header .icon { width: 26px; height: 26px; stroke-width: 1.5; }
 .player-header > .icon-button { transform: translateY(-3px); }
-.player-heading { display: flex; flex: 1; flex-direction: column; min-width: 0; text-align: center; padding: 0 8px; }
+.player-heading { display: flex; flex: 1; flex-direction: column; min-width: 0; text-align: center; padding: 0 8px; transform: translateY(-2px); }
 .player-heading strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; line-height: 1.5; font-weight: 400; }
 .player-heading > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #a5a0a0; font-size: 12px; line-height: 1.6; }
 .player-stage { position: relative; flex: 1; min-height: 0; }

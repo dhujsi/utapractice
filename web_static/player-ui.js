@@ -96,11 +96,14 @@
     });
     renderLibrary(); navigate("library", { focus: true });
   }
+  function mineSongs() {
+    return state.songs.filter((song) => ui.mineTab === "all" || (ui.mineTab === "learned" ? song.learned : !song.learned));
+  }
   function updateMine() {
-    const count = state.songs.filter((song) => ui.mineTab === "all" || (ui.mineTab === "learned" ? song.learned : !song.learned)).length;
+    const songs = mineSongs();
     text("mineCollectionTitle", ui.mineTab === "all" ? "我的本地音乐" : ui.mineTab === "learned" ? "已经学会的歌" : "正在练习的歌");
-    text("mineCollectionCount", `${count} 首`);
-    byId("mineShuffle").disabled = !state.songs.some(audioPlayable);
+    text("mineCollectionCount", `${songs.length} 首`);
+    byId("mineShuffle").disabled = !songs.some(audioPlayable);
   }
 
   function saveSession(force = false) {
@@ -163,7 +166,15 @@
     updateSearchView();
     if (els.sidebar) els.sidebar.classList.remove("open");
     els.appShell.classList.remove("sidebar-open");
-    if (history && previous !== page) window.history.pushState({ uta: true, page, searchResults: page === "search" && ui.searchResults, depth: (window.history.state?.depth || 0) + 1 }, "", `#${page}`);
+    if (history && previous !== page) {
+      const entry = { uta: true, page, previousPage: previous, searchResults: false, depth: (window.history.state?.depth || 0) + 1 };
+      if (page === "search" && ui.searchResults) {
+        // Reentered results still need their own root for Back and Forward.
+        window.history.pushState(entry, "", "#search");
+        entry.depth += 1; entry.previousPage = "search"; entry.searchResults = true;
+      }
+      window.history.pushState(entry, "", page === "search" && ui.searchResults ? "#search/results" : `#${page}`);
+    }
     if (page === "settings") loadJobs().then(scheduleJobPollingIfNeeded).catch((error) => showToast(error.message));
     updatePlayer();
     if (previous !== page) window.scrollTo(0, 0);
@@ -204,16 +215,28 @@
     if (!songs.length) {
       const empty = document.createElement("div");
       empty.className = "library-empty";
+      const illustration = document.createElement("span");
+      illustration.className = "library-empty-illustration";
+      illustration.setAttribute("aria-hidden", "true");
+      illustration.innerHTML = '<svg viewBox="0 0 114 82" fill="none" stroke="currentColor" stroke-width="1" stroke-linejoin="round"><path d="M61 1v27" opacity=".35"/><path d="m16 15 45-14 34 14-44 15Zm0 0L1 36l15-5m0-16v52l35 14 44-14V44M51 30v51m0-51 18 24 43-16-17-23"/></svg>';
       const title = document.createElement("strong");
       title.textContent = ui.libraryError ? "暂时无法读取歌库" : state.songs.length ? "没有找到匹配的歌曲" : "你的第一首歌，从这里开始";
       const detail = document.createElement("p");
       detail.textContent = ui.libraryError ? "请检查连接后重试。你的歌曲不会因此被修改。" : state.songs.length ? "试试其他关键词或切换分类。" : "导入本地音频，或去找歌。歌词可以稍后添加。";
-      empty.append(title, detail);
+      empty.append(illustration, title, detail);
       if (ui.libraryError) {
         const retry = document.createElement("button");
         retry.type = "button"; retry.className = "button-primary"; retry.textContent = "重新载入";
         retry.addEventListener("click", () => initialize());
         empty.append(retry);
+      } else if (state.songs.length) {
+        const clear = document.createElement("button");
+        clear.type = "button"; clear.id = "clearLibraryFilters"; clear.textContent = "清除筛选";
+        clear.addEventListener("click", () => {
+          state.libraryQuery = ""; byId("librarySearchInput").value = "";
+          showCollection("all");
+        });
+        empty.append(clear);
       }
       fragment.append(empty);
     }
@@ -575,7 +598,7 @@
   on("mineCollection", "click", () => showCollection(ui.mineTab));
   for (const id of ["mineRecent", "mineQueueEntry"]) on(id, "click", () => { renderQueue(); openSheet("queueDialog"); });
   on("mineShuffle", "click", () => {
-    const queue = core.buildQueue(state.songs);
+    const queue = core.buildQueue(mineSongs());
     if (!queue.length) return;
     ui.mode = "shuffle"; selectSong(queue[Math.floor(Math.random() * queue.length)], { queue });
   });
@@ -782,6 +805,10 @@
   window.addEventListener("pagehide", () => saveSession(true));
   document.addEventListener("visibilitychange", () => { if (document.hidden) saveSession(true); });
   function backLibrary() {
+    if (window.history.state?.previousPage === "mine" && window.history.state.depth > 0) {
+      window.history.back();
+      return;
+    }
     navigate("mine", { history: false, focus: true });
     window.history.replaceState({ uta: true, page: "mine", depth: window.history.state?.depth || 0 }, "", "#mine");
   }
