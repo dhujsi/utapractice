@@ -40,7 +40,7 @@ section{background:white;border-radius:10px;padding:18px;margin:24px 0;scroll-ma
 figure{margin:0;min-width:0}figcaption{font-size:13px;padding:8px 0}
 img{display:block;width:100%;height:auto;background:#eee}.blend{position:relative}
 .blend img+img{position:absolute;top:0;left:0;opacity:.5}.opacity{width:100%}
-details{margin:16px 0}li{line-height:1.6}code{overflow-wrap:anywhere}
+details{margin:16px 0}li{line-height:1.6}p,li,code{overflow-wrap:anywhere}
 @media(max-width:760px){body{padding:12px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}section{padding:12px}}
 """
 
@@ -52,7 +52,7 @@ def generate(manifest_path, output, require_reviewed=False):
         raise ValueError("Empty page inventory")
     validated = []
     ids = set()
-    # Validate every input before creating output; never leave a half-successful report.
+    # Validate page metadata, image headers, and region bounds before creating output.
     for page in pages:
         key = page["id"]
         if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", key) or key in ids:
