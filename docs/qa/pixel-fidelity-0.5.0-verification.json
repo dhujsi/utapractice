@@ -1,0 +1,104 @@
+{
+  "checked_at": "2026-11-08T12:56:43.470058+00:00",
+  "product_commit": "a8bc25d",
+  "gallery_fix_commit": "3c567c3",
+  "version": "0.5.0",
+  "versionCode": 16,
+  "tests": {
+    "node": 135,
+    "browser": 39,
+    "python": 32,
+    "java": 13
+  },
+  "apk_asset_bytes_matched": 21,
+  "source_hashes_unchanged": 21,
+  "http": {
+    "url": "http://192.168.68.100:17861/utapractice-ui-0.5.0/",
+    "http200": 241,
+    "externalHostNote": "Existing ShareBox root/favicon.ico returns404; browser auto-request unrelated to gallery, explicitly excluded from gallery errors. All declared gallery image/download URLs returned200.",
+    "results": [
+      {
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "sections": 47,
+        "observations": 235,
+        "representativeImageSets": 5,
+        "slider": 0.73,
+        "overflow": false,
+        "errors": []
+      },
+      {
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "sections": 47,
+        "observations": 235,
+        "representativeImageSets": 5,
+        "slider": 0.73,
+        "overflow": false,
+        "errors": []
+      }
+    ]
+  },
+  "image_integrity": {
+    "pairs": 47,
+    "byte_preservation": true,
+    "exact_50_percent_blends": 47,
+    "unmasked_absolute_diffs": 47,
+    "apk_sha256": "928a5c8714a5f06c0add66fc0bde12f4b99b873020a0b757eb84f95c7b0d1416"
+  },
+  "landscape": {
+    "viewport": [
+      640,
+      336
+    ],
+    "overflow": false,
+    "playBottom": 252.5
+  },
+  "long_lyric": {
+    "viewport": [
+      360,
+      616
+    ],
+    "ruby": 7,
+    "text": "君きみの声こえが夜よるの風かぜにのって遠とおい空そらまで響ひびいてゆく你的声音乘着夜风，向遥远的天空回响。",
+    "rect": [
+      24,
+      92,
+      312,
+      282.3333435058594
+    ],
+    "font": "29.12px",
+    "originalHeight": 282.3333435058594,
+    "playCenter": [
+      180,
+      544
+    ],
+    "overflow": false
+  },
+  "phone_restored": {
+    "page": "home",
+    "paused": true,
+    "font": [
+      18,
+      12,
+      1.5
+    ],
+    "rotation": [
+      1,
+      0
+    ],
+    "system_font_scale": 1.05,
+    "temporary_forward_removed": 34671,
+    "qa_lyrics_restored_exactly": true
+  },
+  "limitations": [
+    "Visual residuals documented; user acceptance not asserted",
+    "No real NetEase login/download; phone bridge127.0.0.1:8503 unreachable",
+    "Native background/lockscreen/headset not verified",
+    "Generator lateI/O failure atomic publication deferred"
+  ]
+}

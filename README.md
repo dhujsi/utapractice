@@ -180,4 +180,6 @@ Windows 使用 `android\gradlew.bat -p android assembleDebug`。APK 输出为 `a
 0.3.0已被用户否定。0.4.0直接对照真实网易云9.6.20重做暖灰歌词页、无圈主播放、单行mini、文字导航、队列、歌曲菜单及设置二级导航，见 [历史0.4规范](docs/design/netease-fidelity.md) 和 [逐页核对与验证范围](docs/qa/netease-fidelity-0.4.0.md)。搜索先显示结果，选中歌曲或歌词后才进入下载或工坊；分享发送歌名/歌手文字。随后恢复PVE到Ubuntu的USB透传，0.4.1已实际安装到米6/WebView74并补齐各页截图、触摸、返回和原生分享选择器检查，见 [0.4.1真机记录](docs/qa/mi6-0.4.1.md)。历史安装包 `dist/utapractice-0.4.1-debug.apk`，原图对照入口 `dist/qa-mi6-0.4.1/index.html`。真实单曲下载及后台媒体行为仍待验证，视觉仍由用户判断。
 
 
-0.5.0恢复首页／搜索／我的三根页，新增独立歌词字号/行距、分离列表与播放器菜单，按同机原图输出整页半透明叠图和未遮罩差分。当前修复版已装米6，最终47状态复拍进行中，见[本轮规范](docs/superpowers/specs/2026-11-06-pixel-fidelity-design.md)和[本轮验收记录](docs/qa/pixel-fidelity-0.5.0.md)。
+0.5.0恢复首页／搜索／我的三根页，新增独立歌词字号/行距、分离列表与播放器菜单，按同机原图输出整页半透明叠图和未遮罩差分。最终版已装米6，47状态复拍和Sol逐页复核完成，见[本轮规范](docs/superpowers/specs/2026-11-06-pixel-fidelity-design.md)和[本轮验收记录](docs/qa/pixel-fidelity-0.5.0.md)。
+
+[打开0.5.0逐页对照](http://192.168.68.100:17861/utapractice-ui-0.5.0/)：含235项中文观察、可调透明度、完整原图/实机/差分、APK和离线截图包。歌词播放器可分别调整原文字号14–28、译文10–20、行距1.2–2，默认18/12/1.5，切歌与重启后保留。视觉残差和功能验证边界见验收记录。
