@@ -34,3 +34,5 @@ Files: new web_static/cloud-library.js/.css; modify netease.js,player-ui.js,temp
 - [ ] Read-only realcatalog probing without modifying runningservices; fixtures clearly labeled; no false fullsearch claim.
 - [ ] Build0.6.0/code17, Java/Python/assets/signature/hash checks, installMi6user10, capture changed surfaces and Sol overlayaudit.
 - [ ] Fresh broad code audit, fix bounded findings; finalHTTP/ZIP/APK, docs/localcommits, preservebranch.
+
+2026-11-09范围收窄：用户明确暂不做热搜/建议和特意开发的新功能。撤下discovery/suggest，保留已写现成搜索/歌单接口适配；优先完成字号、歌单详情外观、胶囊及导入入口撤下。分类详情按接口复用通用页，不做完整视频播放器/历史等扩展。
