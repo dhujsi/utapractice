@@ -46,6 +46,8 @@
   const state = {
     results: [],
     selectedId: null,
+    selectedSong: null,
+    searchRevision: 0,
     qrTimer: null,
     statusLoaded: false,
     playlist: null,
@@ -182,7 +184,7 @@
       // APK 端：经 AndroidBridge 由 Java 转发到网易云桥接（方案 C 移动端）
       const raw = window.UtaPracticeAndroid.apiRequest(method, path, body);
       const payload = JSON.parse(raw || "{}");
-      if (payload && payload.error && !payload.ok) throw new Error(payload.error);
+      if (payload && payload.error && !payload.ok) throw Object.assign(new Error(payload.error), { code: payload.code });
       return payload;
     }
     const base = bridgeBase();
@@ -194,7 +196,7 @@
         body: body || undefined,
       });
       const payload = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(payload.error || `请求失败 (${response.status})`);
+      if (!response.ok) throw Object.assign(new Error(payload.error || `请求失败 (${response.status})`), { code: payload.code });
       return payload;
     }
     // 同源代理（方案 C）：页面由 Flask 提供，/api/netease/* 被 Flask 转发到 bridge
@@ -204,7 +206,7 @@
       body: body || undefined,
     });
     const payload = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(payload.error || `请求失败 (${response.status})`);
+    if (!response.ok) throw Object.assign(new Error(payload.error || `请求失败 (${response.status})`), { code: payload.code });
     return payload;
   }
 
@@ -327,14 +329,22 @@
   function selectNeteaseResult(index) {
     const song = state.results[index];
     if (!song) return;
-    state.selectedId = String(song.id);
+    chooseSong(song);
     els.results.querySelectorAll(".netease-result").forEach((node, nodeIndex) => {
       node.classList.toggle("selected", nodeIndex === index);
     });
+
+  }
+
+  function chooseSong(song) {
+    if (!song || !song.id) return;
+    state.selectedSong = { ...song };
+    state.selectedId = String(song.id);
     els.download.disabled = false;
     setDownloadStatus(`已选：${song.name}${song.artist ? ` · ${song.artist}` : ""}`);
     window.UtaShell?.openDownloadOptions?.(song.name);
   }
+  window.UtaNetease = { request: bridgeRequest, chooseSong };
 
   async function search(queryOverride) {
     const query = String(typeof queryOverride === "string" ? queryOverride : els.query.value || "").trim();
@@ -342,12 +352,12 @@
       setResultStatus("先输入歌名或歌手", "error");
       return;
     }
+    const revision = ++state.searchRevision;
     els.search.disabled = true;
-    els.download.disabled = true;
-    state.selectedId = null;
     try {
       setResultStatus("正在搜索网易云...");
       const payload = await bridgeRequest(`/api/netease/search?q=${encodeURIComponent(query)}&limit=20`);
+      if (revision !== state.searchRevision) return;
       state.results = Array.isArray(payload.songs) ? payload.songs : [];
       renderResults();
       if (state.results.length) {
@@ -356,6 +366,7 @@
         setResultStatus("没有找到歌曲");
       }
     } catch (error) {
+      if (revision !== state.searchRevision) return;
       state.results = [];
       renderResults();
       setResultStatus("歌曲搜索暂不可用，请稍后重试", "error");
@@ -368,7 +379,7 @@
   window.searchNeteaseSongs = (query) => search(query);
 
   async function downloadSelected() {
-    const song = state.results.find((item) => String(item.id) === String(state.selectedId));
+    const song = state.selectedSong;
     if (!song) {
       setDownloadStatus("先选一首歌", "error");
       return;

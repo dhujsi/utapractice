@@ -6,6 +6,13 @@ const path = require("node:path");
 const { spawn, spawnSync } = require("node:child_process");
 const net = require("node:net");
 const { chromium } = require("playwright");
+async function clickRoot(page, name) {
+  if (await page.locator("#libraryView").isVisible()) {
+    await page.locator("#libraryBack").click();
+    await page.waitForSelector("#mineView:visible");
+  }
+  await page.locator(`#bottomNav [data-page="${name}"]`).click();
+}
 
 const root = path.resolve(__dirname, "..");
 const data = fs.mkdtempSync(path.join(os.tmpdir(), "uta-browser-"));
@@ -72,7 +79,7 @@ for key, title, audio in [('alpha','晨间练习',True),('beta','夜色中的歌
     assert.equal(await page.locator("#appShell").getAttribute("data-page"), "home", "fresh launch must open the actual home root");
     assert.equal(await page.locator("#homeView").isVisible(), true);
     assert.deepEqual(await page.locator("#bottomNav button").allTextContents(), ["首页", "搜索", "我的"]);
-    await page.locator('#bottomNav [data-page="mine"]').click();
+    await clickRoot(page, "mine");
     assert.equal(await page.locator("#mineView").isVisible(), true);
     await page.locator("#mineLocal").click();
     assert.equal(await page.locator("#libraryView").isVisible(), true);
@@ -86,8 +93,9 @@ for key, title, audio in [('alpha','晨间练习',True),('beta','夜色中的歌
   assert.equal(await page.locator(".library-item").count(), 3);
   assert.equal(await page.locator("#audio").count(), 1);
   assert.equal(await page.locator("#playerView").isVisible(), false);
-  assert.equal(await page.locator("#bottomNav").isVisible(), true);
+  assert.equal(await page.locator("#bottomNav").isVisible(), false);
   pass("mobile library uses real API data and one shared audio element");
+  await page.locator("#libraryFilterToggle").click();
   await page.locator("#librarySearchInput").fill("夜色");
   assert.equal(await page.locator(".library-item").count(), 1);
   await page.locator("#librarySearchInput").fill("");
@@ -135,7 +143,7 @@ for key, title, audio in [('alpha','晨间练习',True),('beta','夜色中的歌
   await page.waitForSelector("#libraryView:visible");
   assert.equal(await page.locator("#miniPlayer").isVisible(), true);
   assert.equal(await page.locator("#audio").evaluate((audio) => audio.paused), false);
-  await page.locator('#bottomNav [data-page="mine"]').click();
+  await clickRoot(page, "mine");
   await page.locator("#mineMenu").click();
   assert.equal(await page.locator("#settingsView").isVisible(), true);
   assert.equal(await page.locator("#settingsAiPanel").count(), 1);
@@ -172,9 +180,10 @@ for key, title, audio in [('alpha','晨间练习',True),('beta','夜色中的歌
   assert.equal(await page.locator("#queueDialog").isVisible(), true, "Back must close the confirmation before its parent queue");
   await page.keyboard.press("Escape");
   assert.equal(await page.locator("#queueDialog").isVisible(), false);
-  await page.locator('#bottomNav [data-page="mine"]').click();
+  await clickRoot(page, "mine");
   await page.locator("#mineLocal").click();
-  await page.locator("#openImport").click();
+  assert.equal(await page.locator("#openImport:visible").count(), 0);
+  await page.evaluate(() => { setImportPanel("audio"); document.getElementById("importDialog").showModal(); });
   assert.equal(await page.locator("#importDialog").isVisible(), true);
   assert.equal(await page.locator("#audioUploadInput").isVisible(), true);
   await page.locator("#addLyricsButton").click();
@@ -216,7 +225,7 @@ for key, title, audio in [('alpha','晨间练习',True),('beta','夜色中的歌
   assert.equal(await page.locator("#audio").evaluate((audio) => audio.paused), true);
   assert.ok(Math.abs(await page.locator("#audio").evaluate((audio) => audio.currentTime) - position) < 0.5);
   pass("reload restores track and position while remaining paused");
-  await page.locator('#bottomNav [data-page="mine"]').click();
+  await clickRoot(page, "mine");
   await page.locator("#mineLocal").click();
   await page.locator("#miniOpen").click();
   assert.equal(await page.evaluate(() => window.UtaShell.handleBack()), true);
@@ -224,9 +233,9 @@ for key, title, audio in [('alpha','晨间练习',True),('beta','夜色中的歌
   await page.locator("#miniOpen").click();
   await page.locator("#playerBack").click();
   await page.waitForSelector("#libraryView:visible");
-  await page.locator('#bottomNav [data-page="home"]').click();
+  await clickRoot(page, "home");
   assert.equal(await page.evaluate(() => window.UtaShell.handleBack()), false);
-  await page.locator('#bottomNav [data-page="mine"]').click();
+  await clickRoot(page, "mine");
   await page.locator("#mineLocal").click();
   pass("Android Back and player Back share history without reopening stale pages");
   await page.locator('.library-item[data-song-name="beta"] .library-item-more').click();
@@ -297,7 +306,7 @@ for key, title, audio in [('alpha','晨间练习',True),('beta','夜色中的歌
   readingPage.on("request", (request) => { if (request.method() === "POST" && request.url().includes("/api/convert-jobs")) aiRequests.push(request.url()); });
   await readingPage.goto(url);
   await readingPage.waitForSelector("#homeView:visible");
-  await readingPage.locator('#bottomNav [data-page="search"]').click();
+  await clickRoot(readingPage, "search");
   assert.equal(await readingPage.locator("#searchDiscovery").isVisible(), true);
   assert.equal(await readingPage.locator(".search-tabs").isVisible(), false);
   assert.equal(await readingPage.locator("#searchFilterRow").isVisible(), false);
@@ -326,7 +335,7 @@ for key, title, audio in [('alpha','晨间练习',True),('beta','夜色中的歌
   await readingPage.locator("#previewGenerated").click();
   await readingPage.waitForFunction(() => document.getElementById("workspaceStatus").textContent.includes("已载入当前生成结果"));
   await readingPage.locator("#closeLyricsWorkspace").click();
-  await readingPage.locator('#bottomNav [data-page="mine"]').click();
+  await clickRoot(readingPage, "mine");
   await readingPage.locator("#mineLocal").click();
   await readingPage.locator('.library-item[data-song-name="local-ruby-example"] .library-item-more').click();
   await readingPage.locator("#menuAnnotate").click();
@@ -431,6 +440,7 @@ for key, title, audio in [('alpha','晨间练习',True),('beta','夜色中的歌
   await page.locator("#resumeLyrics").click();
   pass("touching a lyric seeks without an overlay stealing the tap; swiping reveals resume");
   await page.locator("#playerBack").click();
+  if (await page.locator("#libraryView").isVisible()) { await page.locator("#libraryBack").click(); await page.waitForSelector("#mineView:visible"); }
   await page.locator("#audio").evaluate((audio) => { audio.currentTime = 18; });
   assert.ok(await page.evaluate(() => {
     const mini = document.getElementById("miniPlayer").getBoundingClientRect();
@@ -582,7 +592,7 @@ for key, title, audio in [('alpha','晨间练习',True),('beta','夜色中的歌
   for (const firstBack of ["toolbar", "android"]) {
     await historyPage.goto(url);
     await historyPage.reload();
-    await historyPage.locator('#bottomNav [data-page="mine"]').click();
+    await clickRoot(historyPage, "mine");
     await historyPage.locator("#mineLocal").click();
     if (firstBack === "toolbar") await historyPage.locator("#libraryBack").click();
     else await historyPage.evaluate(() => window.UtaShell.handleBack());
@@ -597,13 +607,13 @@ for key, title, audio in [('alpha','晨间练习',True),('beta','夜色中的歌
   await historyPage.evaluate(() => window.UtaShell.handleBack());
   await historyPage.waitForSelector("#homeView:visible");
   pass("library toolbar and Android Back reuse mine history, with a direct-library fallback to mine then home");
-  await historyPage.locator('#bottomNav [data-page="search"]').click();
+  await clickRoot(historyPage, "search");
   await historyPage.locator("#searchQueryInput").fill("晨间");
   await historyPage.locator("#searchLyrics").click();
   await historyPage.locator('[data-search-tab="lyrics"]').click();
   await historyPage.locator("#miniOpen").click();
   await historyPage.locator("#playerLibrary").click();
-  await historyPage.locator('#bottomNav [data-page="search"]').click();
+  await clickRoot(historyPage, "search");
   await historyPage.waitForSelector("#searchView.has-results:visible");
   await historyPage.locator("#searchBack").click();
   await historyPage.waitForSelector("#searchDiscovery:visible", { timeout: 2000 });
@@ -613,8 +623,8 @@ for key, title, audio in [('alpha','晨间练习',True),('beta','夜色中的歌
   await historyPage.evaluate(() => window.UtaShell.handleBack());
   await historyPage.waitForSelector("#searchDiscovery:visible");
   await historyPage.goBack();
-  await historyPage.waitForSelector("#libraryView:visible");
-  pass("reentered search results return to search root before library and preserve Forward and the selected tab");
+  await historyPage.waitForSelector("#mineView:visible");
+  pass("reentered search results return to search root before mine and preserve Forward and the selected tab");
   const reviewSongs = await (await fetch(`${url}/api/songs`)).json();
   for (const song of reviewSongs) {
     const response = await fetch(`${url}/api/songs/${encodeURIComponent(song.name)}/meta`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ learned: song.name === "alpha" || song.name === "lyrics" }) });
@@ -649,6 +659,7 @@ for key, title, audio in [('alpha','晨间练习',True),('beta','夜色中的歌
   }
   pass("mine shuffle follows learned/practice collections and disables collections with no playable audio");
   await historyPage.locator("#mineCollection").click();
+  await historyPage.locator("#libraryFilterToggle").click();
   await historyPage.locator("#librarySearchInput").fill("__no_matches__");
   assert.equal(await historyPage.locator(".library-empty-illustration").isVisible(), true);
   await historyPage.locator("#clearLibraryFilters").click();
@@ -704,7 +715,7 @@ for key, title, audio in [('alpha','晨间练习',True),('beta','夜色中的歌
   for (const width of [320, 360, 390]) {
     await narrowPage.setViewportSize({ width, height: 616 });
     for (const rootPage of ["home", "search", "mine"]) {
-      await narrowPage.locator(`#bottomNav [data-page="${rootPage}"]`).click();
+      await clickRoot(narrowPage, rootPage);
       const mini = await narrowPage.locator(".mini-copy").evaluate((copy) => {
         const title = document.getElementById("miniTitle"), artist = document.getElementById("miniArtist");
         const bounds = copy.getBoundingClientRect(), titleBox = title.getBoundingClientRect(), artistBox = artist.getBoundingClientRect();
@@ -765,7 +776,7 @@ for key, title, audio in [('alpha','晨间练习',True),('beta','夜色中的歌
   assert.equal(await emptyPage.locator(".library-item").count(), 0);
   assert.equal(await emptyPage.locator("#playAll").isEnabled(), false);
   assert.equal(await emptyPage.locator("#miniPlayer").isVisible(), false);
-  pass("empty library offers import and search without stale restored playback");
+  pass("empty library offers account connection and search without stale restored playback");
   console.log(`\n${checks.length} browser checks passed.`);
 })().catch((error) => { console.error(error); process.exitCode = 1; }).finally(async () => {
   if (browser) await browser.close();

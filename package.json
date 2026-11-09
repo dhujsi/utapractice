@@ -8,8 +8,9 @@
   },
   "scripts": {
     "test": "node --test tests/*.test.js",
-    "check": "node --check web_static/compat.js && node --check web_static/app.js && node --check web_static/netease.js && node --check web_static/player-core.js && node --check web_static/player-ui.js && node --check web_static/lyrics-ruby.js && node --check web_static/lyrics-ui.js",
-    "test:browser": "node scripts/test-player-browser.cjs"
+    "check": "node --check web_static/compat.js && node --check web_static/app.js && node --check web_static/netease.js && node --check web_static/player-core.js && node --check web_static/player-ui.js && node --check web_static/lyrics-ruby.js && node --check web_static/lyrics-ui.js && node --check web_static/cloud-library.js",
+    "test:browser": "node scripts/test-player-browser.cjs",
+    "test:cloud-browser": "node scripts/test-cloud-browser.cjs"
   },
   "devDependencies": {
     "acorn": "8.15.0",

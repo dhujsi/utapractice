@@ -43,14 +43,15 @@ function downloadPreviewHarness() {
   const context = vm.createContext({
     window: { UtaRuby: require('../web_static/lyrics-ruby.js') },
     document: { getElementById: element, createElement: () => ({ textContent: '' }) },
-    state: { results: [{ id: 1, name: 'A', artist: 'artist A' }], selectedId: 1, workspace: {} },
+    state: { results: [{ id: 1, name: 'A', artist: 'artist A' }], selectedId: 1, selectedSong: { id: 1, name: 'A', artist: 'artist A' }, workspace: {} },
     els,
     setResultStatus: (message) => messages.push(message), showToast() {},
     setWorkspaceStatus() {}, renderMergedRows() {},
     renderGenerated: (lyrics) => rendered.push(lyrics),
     refreshSongsAfterLibraryMutation: async () => {},
-    bridgeRequest: (url) => {
+    bridgeRequest: (url, options) => {
       assert.equal(url, '/api/netease/download');
+      assert.equal(JSON.parse(options.body).id, 1);
       return download.promise;
     },
     requestJson: (url) => {

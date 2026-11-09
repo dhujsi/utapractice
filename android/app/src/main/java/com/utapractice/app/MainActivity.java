@@ -228,9 +228,11 @@ public class MainActivity extends Activity {
     private void configureSystemBars(String page, boolean dimmed) {
         boolean playerOpen = "practice".equals(page);
         boolean mineOpen = "mine".equals(page);
-        boolean darkStatus = playerOpen || mineOpen;
-        int statusColor = Color.parseColor(playerOpen ? "#5a5353" : mineOpen ? "#501515" : "home".equals(page) ? "#f4c57f" : "#f4f7fa");
-        int navigationColor = Color.parseColor(playerOpen ? "#2b2828" : "#f4f7fa");
+        boolean playlistOpen = "library".equals(page) || "catalog".equals(page);
+        boolean playlistCollapsed = "playlist-collapsed".equals(page);
+        boolean darkStatus = playerOpen || mineOpen || playlistOpen;
+        int statusColor = Color.parseColor(playerOpen ? "#5a5353" : mineOpen ? "#501515" : playlistOpen ? "#586a58" : playlistCollapsed ? "#f7f9fc" : "home".equals(page) ? "#f4c57f" : "#f4f7fa");
+        int navigationColor = Color.parseColor(playerOpen ? "#2b2828" : playlistOpen || playlistCollapsed ? "#f7f9fc" : "#f4f7fa");
         if (dimmed) {
             statusColor = Color.rgb(Math.round(Color.red(statusColor) * .56f), Math.round(Color.green(statusColor) * .56f), Math.round(Color.blue(statusColor) * .56f));
         }

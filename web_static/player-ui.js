@@ -56,21 +56,26 @@
   function syncAppearance() {
     const modal = Boolean(document.querySelector("dialog[open]"));
     try {
-      if (window.UtaPracticeAndroid?.setPageAppearance) window.UtaPracticeAndroid.setPageAppearance(state.page, modal);
+      if (window.UtaPracticeAndroid?.setPageAppearance) window.UtaPracticeAndroid.setPageAppearance(document.querySelector(".playlist-view:not([hidden]).playlist-collapsed") ? "playlist-collapsed" : state.page, modal);
       else window.UtaPracticeAndroid?.setPlayerAppearance?.(state.page === "practice");
     } catch {}
   }
   new MutationObserver(syncAppearance).observe(document.body, { subtree: true, attributes: true, attributeFilter: ["open"] });
 
   function updateSearchSections() {
+    const catalog = !["all", "music", "lyrics"].includes(ui.searchTab);
+    if (byId("catalogSearchPane")) byId("catalogSearchPane").hidden = !catalog;
     const music = Boolean(byId("neteaseResults").querySelector(".netease-result"));
+    const musicFailed = byId("neteaseResultStatus").dataset.kind === "error";
     const lyrics = Boolean(byId("searchResults").querySelector(".search-result"));
-    byId("musicSearchPane").hidden = ui.searchTab === "lyrics" || (ui.searchTab === "all" && !music && lyrics);
-    byId("lyricSearchPane").hidden = ui.searchTab === "music" || (ui.searchTab === "all" && !lyrics && music);
+    byId("musicSearchPane").hidden = catalog || ui.searchTab === "lyrics" || (ui.searchTab === "all" && !music && lyrics && !musicFailed);
+    byId("lyricSearchPane").hidden = catalog || ui.searchTab === "music" || (ui.searchTab === "all" && !lyrics && music);
     byId("searchSummary").hidden = ui.searchTab === "all" && music && lyrics;
-    byId("searchLyricsStatus").hidden = ui.searchTab === "music";
+    byId("searchLyricsStatus").hidden = catalog || ui.searchTab === "music";
   }
   for (const id of ["neteaseResults", "searchResults"]) new MutationObserver(updateSearchSections).observe(byId(id), { childList: true, subtree: true });
+
+  new MutationObserver(updateSearchSections).observe(byId("neteaseResultStatus"), { childList: true, subtree: true, attributes: true, attributeFilter: ["data-kind"] });
 
   function updateSearchView() {
     const results = ui.searchResults;
@@ -78,7 +83,7 @@
     document.body.classList.toggle("search-results-open", state.page === "search" && results);
     byId("searchBack").setAttribute("aria-label", results ? "返回搜索首页" : "打开设置");
     byId("searchBack").querySelector("use").setAttribute("href", results ? "#i-arrow-left" : "#i-menu");
-    byId("bottomNav").hidden = state.page === "practice" || state.page === "settings" || (state.page === "search" && results);
+    byId("bottomNav").hidden = state.page === "practice" || state.page === "settings" || state.page === "library" || state.page === "catalog" || (state.page === "search" && results);
   }
   function beginSearch() {
     if (!byId("searchQueryInput").value.trim()) return;
@@ -145,7 +150,7 @@
   }
 
   function navigate(page, { history = true, focus = false } = {}) {
-    if (!["home", "mine", "library", "practice", "search", "settings"].includes(page)) page = "home";
+    if (!["home", "mine", "library", "catalog", "practice", "search", "settings"].includes(page)) page = "home";
     const previous = state.page;
     if (page !== "settings" && ui.settingsDetail) renderSettingsDetail(null);
     if (page === "practice" && previous !== "practice") ui.returnPage = previous;
@@ -153,8 +158,8 @@
     els.appShell.dataset.page = page;
     document.body.classList.toggle("player-open", page === "practice");
     document.body.classList.toggle("mine-open", page === "mine");
-    syncAppearance();
-    const views = { home: byId("homeView"), mine: byId("mineView"), library: els.libraryView, practice: els.playerView, search: els.searchView, settings: byId("settingsView") };
+    document.body.classList.toggle("playlist-open", page === "library" || page === "catalog");
+    const views = { home: byId("homeView"), mine: byId("mineView"), library: els.libraryView, catalog: byId("catalogView"), practice: els.playerView, search: els.searchView, settings: byId("settingsView") };
     for (const [name, element] of Object.entries(views)) if (element) element.hidden = name !== page;
     document.querySelectorAll("[data-page]").forEach((button) => {
       if (button === els.appShell) return;
@@ -178,8 +183,10 @@
     if (page === "settings") loadJobs().then(scheduleJobPollingIfNeeded).catch((error) => showToast(error.message));
     updatePlayer();
     if (previous !== page) window.scrollTo(0, 0);
+    window.dispatchEvent(new CustomEvent("utapractice:navigate", { detail: { page, previous } }));
+    syncAppearance();
     if (page === "practice" && state.followLyrics) requestAnimationFrame(scrollToActiveLyric);
-    if (focus) (byId(page === "practice" ? "playerBack" : page === "search" ? "searchHeading" : page === "settings" ? "settingsHeading" : page === "mine" ? "mineMenu" : page === "home" ? "homeFeatured" : "libraryHeading"))?.focus({ preventScroll: true });
+    if (focus) (byId(page === "practice" ? "playerBack" : page === "search" ? "searchHeading" : page === "settings" ? "settingsHeading" : page === "mine" ? "mineMenu" : page === "home" ? "homeFeatured" : page === "catalog" ? "catalogHeading" : "libraryHeading"))?.focus({ preventScroll: true });
   }
 
   function visibleSongs() {
@@ -209,6 +216,7 @@
     const songs = visibleSongs();
     const fragment = document.createDocumentFragment();
     text("libraryCount", `${songs.length} 首`);
+    text("libraryHeroCount", `${state.songs.length} 首 · 本地收藏`);
     text("libraryViewStatus", ui.libraryError || (state.songs.length ? `本地收藏 ${state.songs.length} 首 · 已学会 ${state.songs.filter((song) => song.learned).length} 首` : "把喜欢的音乐，留在这里。"));
     if (byId("libraryEmptyActions")) byId("libraryEmptyActions").hidden = state.songs.length > 0;
     if (byId("playAll")) byId("playAll").disabled = !songs.some(audioPlayable);
@@ -222,7 +230,7 @@
       const title = document.createElement("strong");
       title.textContent = ui.libraryError ? "暂时无法读取歌库" : state.songs.length ? "没有找到匹配的歌曲" : "你的第一首歌，从这里开始";
       const detail = document.createElement("p");
-      detail.textContent = ui.libraryError ? "请检查连接后重试。你的歌曲不会因此被修改。" : state.songs.length ? "试试其他关键词或切换分类。" : "导入本地音频，或去找歌。歌词可以稍后添加。";
+      detail.textContent = ui.libraryError ? "请检查连接后重试。你的歌曲不会因此被修改。" : state.songs.length ? "试试其他关键词或切换分类。" : "去找歌，或连接网易云账号浏览歌单。";
       empty.append(illustration, title, detail);
       if (ui.libraryError) {
         const retry = document.createElement("button");
@@ -249,7 +257,10 @@
       main.type = "button";
       main.className = "library-item-main";
       main.setAttribute("aria-label", `${audioPlayable(song) ? "播放" : "查看歌词"} ${songLabel(song)}`);
-      main.append(songCopy(song));
+      const cover = document.createElement("img");
+      cover.className = "song-cover"; cover.alt = "";
+      cover.src = "/web_static/covers/tea.svg";
+      main.append(cover, songCopy(song));
       if (song.learned) {
         const badge = document.createElement("span");
         badge.className = "song-badge";
@@ -549,11 +560,13 @@
     state.page = "home";
     const routePage = location.hash.slice(1).split("/")[0];
     const initialDetail = location.hash.split("/")[1];
-    const initialPage = ["home", "mine", "library", "search", "settings"].includes(routePage) ? routePage : "home";
+    const initialCatalog = routePage === "catalog" ? { kind: initialDetail, id: location.hash.split("/")[2] } : null;
+    const initialPage = ["home", "mine", "library", "catalog", "search", "settings"].includes(routePage) ? routePage : "home";
     ui.searchResults = false;
     navigate(initialPage, { history: false });
     if (initialPage === "settings") renderSettingsDetail(initialDetail);
-    window.history.replaceState({ uta: true, page: initialPage, settingsDetail: ui.settingsDetail, depth: 0 }, "", `#${initialPage}${ui.settingsDetail ? "/" + ui.settingsDetail : ""}`);
+    window.history.replaceState({ uta: true, page: initialPage, settingsDetail: ui.settingsDetail, catalog: initialCatalog, depth: 0 }, "", initialCatalog ? `#catalog/${initialCatalog.kind}/${initialCatalog.id}` : `#${initialPage}${ui.settingsDetail ? "/" + ui.settingsDetail : ""}`);
+    if (initialCatalog) window.UtaCloud?.restore(initialCatalog);
     if (state.followLyrics) requestAnimationFrame(scrollToActiveLyric);
     installMediaSession();
     loadSettings().catch((error) => { text("aiSettingsStatus", `设置载入失败：${error.message}`); });
@@ -602,18 +615,22 @@
     if (!queue.length) return;
     ui.mode = "shuffle"; selectSong(queue[Math.floor(Math.random() * queue.length)], { queue });
   });
-  on("discoveryPlaylists", "click", () => openSheet("playlistToolsDialog"));
+  on("discoveryPlaylists", "click", () => {
+    if (!byId("searchQueryInput").value.trim()) byId("searchQueryInput").value = "日语";
+    byId("searchLyrics").click();
+    document.querySelector('[data-search-tab="playlist"]').click();
+  });
   on("queueReverse", "click", () => { ui.queue.reverse(); renderQueue(); saveSession(true); });
   window.addEventListener("popstate", (event) => {
     document.querySelectorAll("dialog[open]").forEach((dialog) => dialog.close());
     ui.searchResults = Boolean(event.state?.searchResults);
     navigate(event.state?.page || "home", { history: false, focus: true });
     if (state.page === "settings") renderSettingsDetail(event.state?.settingsDetail);
+    if (state.page === "catalog") window.UtaCloud?.restore(event.state?.catalog);
   });
   on("settingsBack", "click", backSettings);
   on("openSearchTools", "click", () => openSheet("searchToolsDialog"));
   on("openLyricsWorkshop", "click", () => { byId("searchToolsDialog").close(); showLyricsWorkspace(); });
-  on("openPlaylistTools", "click", () => { byId("searchToolsDialog").close(); openSheet("playlistToolsDialog"); });
   on("openDownloadOptions", "click", () => { byId("searchToolsDialog").close(); openDownloadOptions(); });
   on("searchQueryInput", "keydown", (event) => {
     if (event.key === "Enter" && !event.isComposing) { event.preventDefault(); byId("searchLyrics").click(); }
@@ -638,7 +655,7 @@
   on("miniPlay", "click", togglePlayback);
   on("prevTrack", "click", () => advance(-1));
   on("nextTrack", "click", () => advance(1));
-  for (const id of ["miniQueue", "openQueue", "libraryQueue"]) on(id, "click", () => { renderQueue(); openSheet("queueDialog"); });
+  for (const id of ["miniQueue", "openQueue", "libraryQueue", "libraryHeaderQueue", "libraryHeroQueue", "catalogQueue", "catalogHeroQueue", "catalogToolbarQueue"]) on(id, "click", () => { renderQueue(); openSheet("queueDialog"); });
   on("queueMode", "click", () => byId("playMode").click());
   on("clearQueue", "click", async () => {
     if (!ui.queue.length) return;
@@ -654,8 +671,18 @@
     renderLibrary();
   });
   on("playAll", "click", () => { const queue = core.buildQueue(visibleSongs()); if (queue.length) selectSong(queue[0], { queue }); });
-  on("openImport", "click", () => { setImportPanel("audio"); openSheet("importDialog"); });
-  document.querySelectorAll('[data-open="import"]').forEach((button) => button.addEventListener("click", () => { setImportPanel("audio"); openSheet("importDialog"); }));
+  function toggleLibraryFilters(force) {
+    const panel = byId("libraryFilterPanel");
+    panel.hidden = typeof force === "boolean" ? !force : !panel.hidden;
+    for (const id of ["librarySearchToggle", "libraryFilterToggle"]) byId(id).setAttribute("aria-expanded", String(!panel.hidden));
+    if (!panel.hidden) byId("librarySearchInput").focus({ preventScroll: true });
+  }
+  for (const id of ["librarySearchToggle", "libraryFilterToggle", "libraryHeroSearch"]) on(id, "click", () => toggleLibraryFilters());
+  on("libraryHeroPractice", "click", () => { showCollection("unlearned"); toggleLibraryFilters(true); });
+  document.querySelectorAll("[data-account-settings]").forEach((button) => button.addEventListener("click", () => {
+    navigate("settings"); renderSettingsDetail("settingsNeteasePanel");
+    window.history.replaceState({ ...window.history.state, settingsDetail: "settingsNeteasePanel" }, "", "#settings/settingsNeteasePanel");
+  }));
   on("openPracticeSettings", "click", () => openSheet("practiceSettingsDialog"));
   on("playerLibrary", "click", () => navigate("library", { focus: true }));
   on("playerAnnotate", "click", async () => {
@@ -815,7 +842,7 @@
   function goBack() {
     if (window.history.state?.uta && window.history.state.depth > 0) window.history.back();
     else {
-      const page = state.page === "practice" ? ui.returnPage || "home" : state.page === "library" ? "mine" : "home";
+      const page = state.page === "practice" ? ui.returnPage || "home" : state.page === "library" || state.page === "catalog" ? "mine" : "home";
       ui.searchResults = false;
       navigate(page, { history: false, focus: true });
       window.history.replaceState({ uta: true, page, depth: 0 }, "", `#${page}`);
@@ -829,7 +856,14 @@
     if (state.page !== "home") { goBack(); return true; }
     return false;
   }
-  window.UtaShell = { initialize, navigate, renderLibrary, updatePlayer, togglePlayback, selectSong, showLyricsWorkspace, openDownloadOptions, closeDownloadOptions, handleBack };
+  function openCatalog(ref) {
+    const previous = state.page;
+    navigate("catalog", { history: false });
+    window.history.pushState({ uta: true, page: "catalog", catalog: ref, previousPage: previous, depth: (window.history.state?.depth || 0) + 1 }, "", `#catalog/${ref.kind}/${encodeURIComponent(ref.id)}`);
+    window.scrollTo(0, 0);
+  }
+  on("catalogBack", "click", goBack);
+  window.UtaShell = { syncAppearance, openCatalog, initialize, navigate, renderLibrary, updatePlayer, togglePlayback, selectSong, showLyricsWorkspace, openDownloadOptions, closeDownloadOptions, handleBack };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", initialize, { once: true });
   else initialize();
 })();

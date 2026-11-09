@@ -1601,13 +1601,14 @@ async function selectSearchResult(index) {
   }
 }
 
+let searchRequestRevision = 0;
 async function searchAll() {
   const songName = (document.getElementById("searchQueryInput")?.value ?? workspaceName()).trim();
   if (!songName) {
     showToast("请先输入歌曲名");
     return;
   }
-  els.searchLyrics.disabled = true;
+  const revision = ++searchRequestRevision;
   const starting = "正在同时搜索歌词来源与网易云歌曲...";
   setWorkspaceStatus(starting);
   setSearchLyricsStatus(starting);
@@ -1626,6 +1627,7 @@ async function searchAll() {
           : null,
     };
     const result = await requestJson("/api/lyrics-search", { method: "POST", body: JSON.stringify(payload) });
+    if (revision !== searchRequestRevision) return;
     state.workspace.results = result.results || [];
     state.workspace.selectedResult = null;
     state.workspace.preview = null;
@@ -1640,6 +1642,7 @@ async function searchAll() {
     setWorkspaceStatus(doneMessage);
     setSearchLyricsStatus(errorCount ? `${errorCount} 个歌词来源暂不可用` : "");
   } catch (error) {
+    if (revision !== searchRequestRevision) return;
     const failedMessage = `搜索失败：${error.message}`;
     setWorkspaceStatus(failedMessage);
     setSearchLyricsStatus("歌词搜索暂不可用，请稍后重试");

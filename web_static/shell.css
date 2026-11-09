@@ -52,8 +52,6 @@ h1, h2 { color: #0f0f24; }
 .playlist-art img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .playlist-art > .icon { position: absolute; bottom: 8px; right: 7px; width: 24px; height: 24px; color: #fff; }
 .playlist-card > span:last-child { display: block; margin-top: 6px; line-height: 23px; }
-.root-prompt { position: fixed; z-index: 60; bottom: calc(111px + var(--safe-bottom)); left: 50%; transform: translateX(-50%); display: flex; align-items: center; justify-content: space-between; width: calc(100% - 32px); max-width: 928px; height: 44px; padding: 0 12px 0 16px; border-radius: 12px; background: #fff; color: #0f0f24; font-size: 14px; }
-.root-prompt button { min-height: 28px; height: 28px; padding: 0 14px; border: 0; border-radius: 18px; background: var(--accent); color: #fff; font-size: 14px; font-weight: 400; }
 .mine-view { background: #401111; }
 .mine-profile { position: relative; height: 314px; color: #fff; background: linear-gradient(#501515,#401111); }
 .mine-header { display: flex; align-items: center; height: 56px; padding: 0 3px; }
@@ -67,7 +65,7 @@ h1, h2 { color: #0f0f24; }
 .mine-identity { position: absolute; top: 160px; left: 0; width: 100%; min-height: 32px; height: 32px; padding: 0; border: 0; background: transparent; color: #fff; font-size: 20px; font-weight: 700; }
 .mine-identity span { display: inline-block; margin-left: 5px; color: #d1baba; font-size: 25px; font-weight: 400; }
 .mine-shortcuts { position: absolute; top: 217px; left: 16px; right: 16px; display: flex; }
-.mine-shortcuts button { display: flex; align-items: center; justify-content: center; flex: 1; min-width: 0; min-height: 34px; height: 34px; padding: 0; border: 0; border-radius: 4px; background: #ffffff13; color: #d3bdbd; font-size: 12px; font-weight: 400; }
+.mine-shortcuts button { display: flex; align-items: center; justify-content: center; flex: 1; min-width: 0; min-height: 34px; height: 34px; padding: 0; border: 0; border-radius: 4px; background: #ffffff13; color: #cbbebe; font-size: 11.5px; font-weight: 400; }
 .mine-shortcuts button + button { margin-left: 10px; }
 .mine-shortcuts button:last-child { flex: 0 0 34px; }
 .mine-shortcuts .icon { width: 16px; height: 16px; margin-right: 4px; }
@@ -78,11 +76,11 @@ h1, h2 { color: #0f0f24; }
 .mine-music { position: relative; margin-top: 0; min-height: 260px; border-radius: 6px 6px 0 0; background: var(--canvas); }
 .mine-tabs { display: flex; height: 48px; padding: 0 24px; border-bottom: 1px solid #e9ecf0; }
 .mine-tabs button { position: relative; flex: 1; padding: 5.333px 0 0; border: 0; border-radius: 0; background: transparent; color: #81838f; font-size: 16px; font-weight: 400; }
-.mine-tabs button.active { font-weight: 700; color: #0f0f24; }
+.mine-tabs button.active { font-weight: 600; color: #0f0f24; }
 .mine-tabs button.active::after { content: ""; position: absolute; bottom: 0; left: calc(50% - 17px); width: 34px; height: 2px; background: #0f0f24; }
 .mine-tools { display: flex; align-items: center; height: 48px; padding: 0 6px 0 16px; }
-.mine-tools > button { padding: 0 12px 0 0; border: 0; background: transparent; color: #81838f; font-size: 14px; font-weight: 400; }
-.mine-tools > button.active { color: #27273a; font-weight: 700; }
+.mine-tools > button { padding: 0 12px 0 0; border: 0; background: transparent; color: #81838f; font-size: 12.5px; font-weight: 400; }
+.mine-tools > button.active { color: #27273a; font-weight: 600; }
 .mine-tools > span { flex: 1; }
 .mine-tools > .icon-button { padding: 10px; }
 .mine-collection { display: flex; align-items: center; margin: 4px 16px 0; }
@@ -97,7 +95,7 @@ h1, h2 { color: #0f0f24; }
 .mine-new-cover { display: inline-flex; align-items: center; justify-content: center; width: 52px; height: 52px; margin-right: 12px; background: #e6e9ef; color: #9c9daa; font-size: 30px; }
 /* The root search and results page are two states of the same existing query. */
 .search-view:not(.has-results) .search-tabs, .search-view:not(.has-results) .search-panel { display: none; }
-.search-view.has-results .search-discovery, .search-view.has-results .root-prompt { display: none; }
+.search-view.has-results .search-discovery { display: none; }
 .search-bar { position: relative; margin: 0 -16px; padding: 0 4px; }
 .search-bar > .icon-button { flex-shrink: 0; }
 .search-query { height: 36px; margin: 0 4px; padding: 0 36px 0 14px; border: 0; }
@@ -134,8 +132,8 @@ h1, h2 { color: #0f0f24; }
 .has-results .search-filter-trigger { display: block; flex: 0 0 81px; height: 36px; min-height: 36px; margin-top: 1px; padding: 0; border: 1px solid #e0e2e7; border-radius: 22px; background: #fff; font-size: 13px; font-weight: 400; }
 .has-results .search-query { margin: 1px 0 0 10px; border: 1px solid #e0e2e7; padding-left: 10px; }
 .has-results .search-submit { top: -3px; right: 12px; }
-.has-results .search-tabs { height: 48px; margin: 0 -6px; gap: 28px; align-items: flex-start; }
-.has-results .search-tabs button { min-width: 28px; min-height: 36px; height: 36px; padding-top: 6.667px; font-size: 14px; }
+.has-results .search-tabs { height: 28px; margin: 7px -6px 0; gap: 28px; align-items: flex-start; }
+.has-results .search-tabs button { min-width: 28px; min-height: 28px; height: 28px; padding: 0; line-height: 28px; font-size: 14px; }
 .has-results .search-tabs button.active { color: #262639; }
 .has-results .search-tabs button.active::after { bottom: 1px; }
 .search-results-open .mini-player { bottom: calc(26px + var(--safe-bottom)); }
@@ -282,6 +280,6 @@ h1, h2 { color: #0f0f24; }
 .page-dialog-content .meta-line { font-size: 10px; line-height: 1.5; }
 .page-dialog-content .search-fold > summary { min-height: 48px; padding-top: 8px; padding-bottom: 8px; font-weight: 400; }
 @media (min-width: 768px) { .home-featured, .playlist-carousel { padding-right: 16px; } .discovery-hero { height: 260px; } .discovery-grid { grid-template-columns: repeat(4,minmax(0,1fr)); } }
-@media (max-width: 359px) { .mine-shortcuts button + button { margin-left: 6px; } .mine-shuffle { width: 70px; } .root-prompt { font-size: 12px; padding-left: 10px; } .root-prompt button { padding: 0 10px; font-size: 12px; } }
+@media (max-width: 359px) { .mine-shortcuts button + button { margin-left: 6px; } .mine-shuffle { width: 70px; } }
 
 .search-view .netease-empty { padding: 12px 0; margin: 0; min-height: 0; border: 0; background: transparent; font-size: 12px; text-align: left; }
