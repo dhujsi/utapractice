@@ -16,6 +16,7 @@ from urllib.parse import parse_qs, urlencode, urlparse
 from urllib.request import Request, urlopen
 
 from song_document import normalize_document
+from netease_catalog import Catalog, CatalogError
 
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = Path(os.environ.get("NETEASE_DATA_DIR", str(BASE_DIR))).expanduser().resolve()
@@ -696,21 +697,19 @@ class Handler(BaseHTTPRequestHandler):
                 job = playlist_job_snapshot(job_id)
                 return self.send_json(200, job) if job else self.send_json(404, {"error": "导入任务不存在"})
 
-            if parsed.path == "/api/netease/search":
-                keywords = str(query.get("q") or "").strip()
-                if not keywords:
-                    return self.send_json(400, {"error": "请输入歌曲名或歌手"})
-                limit = min(30, max(1, int(query.get("limit") or 20)))
-                payload = ncm_request(
-                    "/cloudsearch",
-                    {"keywords": keywords, "type": "1", "limit": str(limit), "offset": "0"},
-                )
-                result = payload.get("result") if isinstance(payload.get("result"), dict) else {}
-                songs = result.get("songs") if isinstance(result, dict) else []
-                normalized = [normalize_search_song(song) for song in (songs or []) if isinstance(song, dict)]
-                return self.send_json(200, {"songs": normalized})
+            catalog_routes = {
+                "/api/netease/search": "search",
+                "/api/netease/account/playlists": "account_playlists",
+                "/api/netease/catalog/detail": "detail",
+            }
+            if parsed.path in catalog_routes:
+                catalog = Catalog(ncm_request, normalize_search_song)
+                method = getattr(catalog, catalog_routes[parsed.path])
+                return self.send_json(200, method(query))
 
             return self.send_json(404, {"error": "接口不存在"})
+        except CatalogError as exc:
+            return self.send_json(exc.status, {"error": str(exc), "code": exc.code})
         except ValueError as exc:
             return self.send_json(400, {"error": str(exc)})
         except Exception as exc:
