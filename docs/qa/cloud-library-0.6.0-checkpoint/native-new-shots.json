@@ -1,0 +1,301 @@
+[
+  {
+    "id": "home",
+    "page": "home",
+    "viewport": [
+      360,
+      616,
+      3
+    ],
+    "overflow": false,
+    "open": []
+  },
+  {
+    "id": "search-root",
+    "page": "search",
+    "viewport": [
+      360,
+      616,
+      3
+    ],
+    "overflow": false,
+    "open": []
+  },
+  {
+    "id": "mine",
+    "page": "mine",
+    "viewport": [
+      360,
+      616,
+      3
+    ],
+    "overflow": false,
+    "open": []
+  },
+  {
+    "id": "mine-owned",
+    "page": "mine",
+    "viewport": [
+      360,
+      616,
+      3
+    ],
+    "overflow": false,
+    "open": []
+  },
+  {
+    "id": "mine-collected",
+    "page": "mine",
+    "viewport": [
+      360,
+      616,
+      3
+    ],
+    "overflow": false,
+    "open": []
+  },
+  {
+    "id": "mine-account",
+    "page": "mine",
+    "viewport": [
+      360,
+      616,
+      3
+    ],
+    "overflow": false,
+    "open": []
+  },
+  {
+    "id": "library",
+    "page": "library",
+    "viewport": [
+      360,
+      616,
+      3
+    ],
+    "overflow": false,
+    "open": []
+  },
+  {
+    "id": "library-filters",
+    "page": "library",
+    "viewport": [
+      360,
+      616,
+      3
+    ],
+    "overflow": false,
+    "open": []
+  },
+  {
+    "id": "library-empty",
+    "page": "library",
+    "viewport": [
+      360,
+      616,
+      3
+    ],
+    "overflow": false,
+    "open": []
+  },
+  {
+    "id": "search-all",
+    "page": "search",
+    "viewport": [
+      360,
+      616,
+      3
+    ],
+    "overflow": false,
+    "open": []
+  },
+  {
+    "id": "search-music",
+    "page": "search",
+    "viewport": [
+      360,
+      616,
+      3
+    ],
+    "overflow": false,
+    "open": []
+  },
+  {
+    "id": "search-lyrics",
+    "page": "search",
+    "viewport": [
+      360,
+      616,
+      3
+    ],
+    "overflow": false,
+    "open": []
+  },
+  {
+    "id": "search-playlist",
+    "page": "search",
+    "viewport": [
+      360,
+      616,
+      3
+    ],
+    "overflow": false,
+    "open": []
+  },
+  {
+    "id": "cloud-playlist",
+    "page": "catalog",
+    "viewport": [
+      360,
+      616,
+      3
+    ],
+    "overflow": false,
+    "open": []
+  },
+  {
+    "id": "cloud-playlist-scrolled",
+    "page": "catalog",
+    "viewport": [
+      360,
+      616,
+      3
+    ],
+    "overflow": false,
+    "open": []
+  },
+  {
+    "id": "cloud-playlist-more",
+    "page": "catalog",
+    "viewport": [
+      360,
+      616,
+      3
+    ],
+    "overflow": false,
+    "open": []
+  },
+  {
+    "id": "cloud-download",
+    "page": "catalog",
+    "viewport": [
+      360,
+      616,
+      3
+    ],
+    "overflow": false,
+    "open": [
+      "downloadOptionsDialog"
+    ]
+  },
+  {
+    "id": "search-album",
+    "page": "search",
+    "viewport": [
+      360,
+      616,
+      3
+    ],
+    "overflow": false,
+    "open": []
+  },
+  {
+    "id": "cloud-album",
+    "page": "catalog",
+    "viewport": [
+      360,
+      616,
+      3
+    ],
+    "overflow": false,
+    "open": []
+  },
+  {
+    "id": "search-artist",
+    "page": "search",
+    "viewport": [
+      360,
+      616,
+      3
+    ],
+    "overflow": false,
+    "open": []
+  },
+  {
+    "id": "cloud-artist",
+    "page": "catalog",
+    "viewport": [
+      360,
+      616,
+      3
+    ],
+    "overflow": false,
+    "open": []
+  },
+  {
+    "id": "search-user",
+    "page": "search",
+    "viewport": [
+      360,
+      616,
+      3
+    ],
+    "overflow": false,
+    "open": []
+  },
+  {
+    "id": "search-radio",
+    "page": "search",
+    "viewport": [
+      360,
+      616,
+      3
+    ],
+    "overflow": false,
+    "open": []
+  },
+  {
+    "id": "cloud-radio",
+    "page": "catalog",
+    "viewport": [
+      360,
+      616,
+      3
+    ],
+    "overflow": false,
+    "open": []
+  },
+  {
+    "id": "search-mv",
+    "page": "search",
+    "viewport": [
+      360,
+      616,
+      3
+    ],
+    "overflow": false,
+    "open": []
+  },
+  {
+    "id": "search-video",
+    "page": "search",
+    "viewport": [
+      360,
+      616,
+      3
+    ],
+    "overflow": false,
+    "open": []
+  },
+  {
+    "id": "search-voice",
+    "page": "search",
+    "viewport": [
+      360,
+      616,
+      3
+    ],
+    "overflow": false,
+    "open": []
+  }
+]
