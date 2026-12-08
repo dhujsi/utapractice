@@ -1,0 +1,20 @@
+{
+  "name": "utapractice",
+  "version": "0.6.0",
+  "private": true,
+  "description": "Shared mobile music player and lyric practice interface",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "check": "node --check web_static/compat.js && node --check web_static/app.js && node --check web_static/netease.js && node --check web_static/player-core.js && node --check web_static/player-ui.js && node --check web_static/lyrics-ruby.js && node --check web_static/lyrics-ui.js && node --check web_static/cloud-library.js",
+    "test:browser": "node scripts/test-player-browser.cjs",
+    "test:cloud-browser": "node scripts/test-cloud-browser.cjs"
+  },
+  "devDependencies": {
+    "acorn": "8.15.0",
+    "esbuild": "0.28.2",
+    "playwright": "1.64.1"
+  }
+}

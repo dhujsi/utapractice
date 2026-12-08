@@ -1,0 +1,6 @@
+[
+  "Native local play-all starts actual QA audio and pauses",
+  "Native library Back returns to mine then previous root",
+  "Native public playlist load-more completed",
+  "No native uncaught JS errors across new UI"
+]

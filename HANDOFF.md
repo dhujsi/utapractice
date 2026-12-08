@@ -1,41 +1,43 @@
-# HANDOFF
+# 交接
 
-## 当前状态
+最新开发检查点为 **0.6.0 / 155e4cb**，见[检查点归档](docs/qa/cloud-library-0.6.0-checkpoint/README.md)。搜索跨来源查询不一致问题待修，视觉验收和生产桥接更新待完成。以下0.5.0是已完成的历史验收，不代表0.6.0当前状态。
 
-- APK 打包共享 Web UI，Android 侧只负责 WebView 资源和 `/api` 拦截。
-- APK 方向已调整为本地完备应用：共享 Web UI 不分叉，Android 侧实现核心 `/api/...` 本地后端；服务器同步只是附加能力。
-- 架构约束记录在 `docs/apk-local-backend.md`：以后新增功能应先定义 API 合约，再分别补 Flask 后端和 APK 本地后端；文件选择、权限和本机复制走 Android Bridge。
-- APK 本地歌库可以从空库启动，`/api/songs` 无服务器时返回本机列表或 `[]`，不再把默认服务器当作隐式依赖。
-- APK 已移除默认同步服务器地址：`getServerUrl()` 初始为空；未填写可选同步后端时不会隐式访问用户内网服务器。
-- APK JSON 写请求通过 `window.UtaPracticeAndroid.apiRequest()` 进入 Android，本地支持 `/api/songs/<name>/meta`、`/api/songs/<name>/lyrics`、`/api/upload/lyrics-text` 和 `/api/songs/<name>/delete`。
-- APK 接口设置已本地化：`/api/settings` 读写 App 私有目录的 `settings.local.json`，`/api/settings/test` 直接测试 OpenAI 兼容接口，不再代理到同步服务器。
-- APK 生成页已补本地后端：工作源保存/读取/对齐/发布、任务列表、停止/删除任务、ruby 生成任务都保存在 App 私有目录；AI 生成直接调用本机保存的 OpenAI 兼容接口，不依赖同步服务器。
-- APK 在无同步服务器时支持 LRCLIB 搜索和预览；网易云/QQ/酷狗等扩展来源仍可走 Web 后端或后续 APK provider。
-- APK 音频/歌词文件导入通过 `chooseAudioForSong()` / `chooseLyricsForSong()` 打开 Android 文件选择器并复制到 App 私有目录。
-- APK 离线同步入口仍只在 `window.UtaPracticeAndroid` 存在时显示，普通网页端不会出现。
-- 本次重点修复了 APK 本地音频 Range、歌词点击 seek ready 保护、公共移动端侧栏滑动。
-- 工作页 ruby 生成任务完成后，可从任务列表重新打开工作源、预览生成结果并发布为正式歌词；旧版转换任务仍会直接写入正式歌词。
-- 普通网页端不再使用 safe-area 顶部/底部空隙；只有 APK 桥接环境会给根节点加 `android-shell` 并启用安全区。
-- 歌库上传区现在需要先选择文件再点上传；音频可选择一个“已有歌词但无音频”的目标，把任意文件名音频保存为目标歌词同名音频。
-- 歌库歌词区支持两条入库路径：文件上传或直接粘贴 LRC/JSON；两者都可以匹配“已有音频但无歌词”的歌曲。
-- 移动端侧栏切换页面时保持打开，只有从歌库点击“载入练习”进入主播放区时主动收回。
-- 移动端侧栏打开时会显示遮罩，点侧栏外只收起侧栏，不会穿透点到播放器；toast 不再阻挡后续按钮点击。
-- 歌词显示模式只保留“原文 + 译文”和“仅原文”，假名标注由独立开关控制；备注字段前端显示为“备注”。
-- APK 可选同步区已移除“读取云端”入口，避免和本地完备使用目标冲突。
+0.5.0/versionCode16最终包已安装到米6d4bad679用户10，产品提交a8bc25d；首页/搜索/我的三根页、本地子页、独立歌词字号/行距、mini、队列、菜单和设置按同机网易云9.6.20参考修正。关闭两层登录提示即可进入完整游客“我的”，此前“我的受登录限制”的判断已撤回。
 
-## 验证
+47状态最终真机复拍已完成，Sol逐页查看原图/实机/50%叠图/完整未遮罩差分，235条中文观察随报告交付；不是整页逐像素一致或用户认可声明。实际字体基线、图标轮廓、业务表单差异见[本轮验收](docs/qa/pixel-fidelity-0.5.0.md)。搜索单曲桥接仍不可达，后台/锁屏/耳机未验。
 
-- 已通过：`node --test tests/app_behavior.test.js`，23 个行为测试通过，覆盖 APK 本地 JSON 写入桥、Android 文件导入桥、本地接口设置、无硬编码同步服务器、本地生成工作源、LRCLIB 本地搜索/预览、移动端侧栏遮罩、toast 点击穿透和假名标注开关。
-- 已通过：`node --check web_static/app.js`
-- 已通过：`python3 -m py_compile web_app.py`
-- 已通过：`cd android && ANDROID_HOME=/home/er/android-sdk bash ./gradlew assembleDebug`
-- 已通过：`unzip -p dist/utapractice-local-backend-debug.apk assets/webapp/web_static/app.js | rg "apiRequest|/api/settings|/api/settings/test|chooseAudioForSong"`
-- 已通过：`strings dist/utapractice-local-backend-debug.apk | rg "192\\.168\\.68\\.200:8502" || true` 无输出。
-- APK 输出：`dist/utapractice-local-backend-debug.apk`
-- 已通过：静态 HTTP + Playwright 手机宽度检查上传区控件可见，网页 `--safe-top` 为 `0px`，生成页输入框不会被横滑逻辑忽略。
-- 已通过：fnOS 部署后 `POST /api/upload/lyrics-text` 写入临时 LRC 成功，随后删除临时文件。
-- 未完成：本机 Python 缺少 Flask/OpenAI/librosa/soundfile，未能启动 Flask 做真接口 test client 验证。
+135Node/39浏览器/32Python/13Java检查通过；21生成资源与APK逐字节相同，最终SHA256 `928a5c8714a5f06c0add66fc0bde12f4b99b873020a0b757eb84f95c7b0d1416`。三项返回/随机播放代码问题已修复并独立复审。临时长ruby验收素材通过真实JSON编辑器保存拍摄，随后恢复且重读完全相等；手机已暂停首页、18/12/1.5、旋转auto1/0、字体1.05，临时ADB转发与自建XML清理。只操作该米6用户10，未重启共享ADB，未动原歌库。
 
-## 后续建议
+交付HTTP：`http://192.168.68.100:17861/utapractice-ui-0.5.0/`；Tailscale：`http://100.103.185.4:17861/utapractice-ui-0.5.0/`。同页提供APK、截图ZIP、独立横屏诊断。使用既有ShareBox复制报告，不启动服务、不改网络。工作留在既有codex/mobile-player，未推送/部署，BACKLOG批处理仍仅备忘。
 
-- 安装 `dist/utapractice-local-backend-debug.apk` 实机验证：空库启动、导入音频、导入歌词、粘贴歌词、保存备注/Key/已学会、接口测试、手输工作源生成 ruby、发布正式歌词、可选同步。
+以下为历史记录，当前以0.5.0验收为准。
+
+当前分支 `codex/mobile-player`，未推送或部署。2026-11-06完成0.4.1（versionCode15），已安装到米6用户10并实际逐页截图。**用户已明确否定0.3.0，当前视觉仍未获得用户接受。** 最新真机证据见 `docs/qa/mi6-0.4.1.md`，原图对照 `dist/qa-mi6-0.4.1/index.html`。
+
+对照页已通过现有ShareBox提供HTTP预览，不再只给本地HTML路径：`http://192.168.68.100:17861/utapractice-ui-0.4.1/`；外网已连Tailscale时可用 `http://100.103.185.4:17861/utapractice-ui-0.4.1/`。页面提供完整截图ZIP和旧0.4.0浏览器对照入口。已用Chrome实际打开最新/旧版页面，14/16张嵌入图片均加载成功，ZIP返回200；只复制报告文件到既有ShareBox，没有启动服务或修改网络配置。
+
+此前只看Ubuntu的ADB列表便说米6“离线”是检查不完整：PVE宿主机9-1排查时仍能读到d4bad679，但Ubuntu没有枚举设备。仅重新挂接VM102的usb3（host=9-1）后恢复。配置与备份diff为空，ADB server PID保持1621939，没有重启ADB或碰其他手机。下次须继续查宿主机/USB链路，不再直接归因于手机。
+
+上一轮根因是把真实网易云截图转成了自定样式规范，再按自己的规范检查，偏离用户“照原图建立UI”的要求。旧 `docs/design/netease-reference.md` 视觉方案已撤回，官方来源证据仍有效。当前规范 `docs/design/netease-fidelity.md`，计划 `docs/superpowers/plans/2026-11-06-netease-fidelity.md`，逐项核对和边界见 `docs/qa/netease-fidelity-0.4.0.md`。
+
+真实参考是官方网易云9.6.20（9006020），此前已校验签名并只安装到米6用户10，以游客模式截图；10张原图位于 `docs/design/references/netease-9.6.20/`。未使用个人账号、短信或会员；“我的”游客入口受登录限制，因此本项目歌库采用真实搜索列表组件，不冒充复制已登录“我的”。
+
+0.4.0按原图重做：暖灰纵向歌词页，18px常规原文/12px译文，无圈主播放，进度/播控/五功能底栏中心y477/544/594；mini单行白44px胶囊，52px文字导航、间隔6；队列无封面粉卡、48px单行及底部真实模式，歌曲菜单为50px封面/元数据、五快捷和二级行。歌词默认且无唱片切换、“已学会”位于歌曲菜单，沿用用户明确要求。
+
+设置改为居中页头、灰底白分组与实际二级路由，浏览器Back/Forward、刷新深链和Android返回逻辑已测。找歌改搜索胶囊、文字分类和列表；词与歌词草稿独立，结果不自动覆盖草稿或弹窗，选中后进入下载/工坊，现有歌单导入放工具菜单。所有新增播放页按钮都有真实动作，分享仅发送歌曲文字，不是音频文件分享；原生分享选择器已在0.4.1实测打开/取消，未外发。
+
+独立整轮只读审查发现两项重要回归均已修复：下载弹层内持续显示进度/错误并可重试；播放器本地注音捕获失败并提示。另修正旧全局延迟focus恢复抢走歌词焦点的问题，改为每弹层独立记录、仅在当前无显式焦点时恢复。新增真实浏览器失败响应与搜索选择检查；两条旧源码布局/自动首选正则被行为检查替代，Node总数由137变135。
+
+最终 `npm run check`、135项Node、32项Python、27项浏览器检查通过，Android构建与既有13项Java导入检查通过，16个生成资源与APK逐字节相同，debug签名和版本校验通过。构建需 `ANDROID_HOME=/home/er/sdk/android-sdk`（及相同ANDROID_SDK_ROOT），避免只运行裸Gradle找不到SDK。APK：`dist/utapractice-0.4.0-debug.apk`，SHA256 `3f6b57eb09041bfff8fa9d7b9d9466379c5d9ae1a326e79e7ffbf52ae1c8a154`。
+
+当前APK `dist/utapractice-0.4.1-debug.apk`，SHA256 `31fcbabb9b20e9cdcec3746decf2eb1fe50371e29d862ac1e32d7f21c4a83e18`；便携图包 `dist/utapractice-0.4.1-screenshots.zip`。以下0.4.0是历史浏览器阶段，不能与新真机证据混淆。
+
+历史对照入口 `dist/qa-player-0.4.0/index.html`；便携包 `dist/utapractice-0.4.0-screenshots.zip`。内含真实网易云与15张最终Chrome360×616/DPR3各页截图，搜索与工坊响应明确为QA素材；不是手机截图。历史0.3.0包和对照保留，不能再当当前产物。
+
+最新实测：0.4.1修正队列footer多出的16px底部留白，距离底部改为原图20px；15组现场检查含真实播放、歌词触摸/滑动、各级菜单、四个设置二级页、Android返回、短横屏及分享选择器打开/取消。25张原始真机截图与7组网易云对照已保存，旋转auto=1/user_rotation=0已恢复、临时ADB转发已移除，停在暂停歌库。始终只操作 `adb -s d4bad679`、Android用户10。
+
+重连时确认手机原安装包仍为0.2.2，随后已先后升级0.4.0、0.4.1。旧真机记录见 `docs/qa/mi6-0.2.1.md`、`mi6-0.2.2.md`，包括原生选择器、空WAV拒绝/BOM/同名重试/进程回收关联。后台、锁屏、耳机与来电仍待验证，APK仍是WebView，未引入原生前台媒体服务。本轮真实歌词搜索yorushika返回10条并预览；网易云单曲桥接指向手机127.0.0.1:8503不可达，未配置登录或执行下载。
+
+默认注音使用本地WanaKana转换已有日语罗马音/假名，不猜缺失读音；预览后应用，AI仅显式折叠入口，见 `docs/design/local-readings.md`。本轮未使用付费模型处理歌词，未改用户原歌库。QA仅使用独立临时歌库。
+
+`BACKLOG.md` 中“歌单导入后歌词匹配等批处理”仍仅备忘、暂不实施、任务待新建；已有歌单音频导入属于历史功能。没有MindFS任务编排、推送或部署。

@@ -1,14 +1,18 @@
 const state = {
-  page: "practice",
+  page: "home",
   songs: [],
   current: null,
   lyrics: [],
   filter: "all",
+  libraryQuery: "",
   displayMode: "both",
   align: "center",
   activeLine: null,
+  lyricNodes: [],
+  followLyrics: true,
   showRuby: true,
   ab: { a: null, b: null },
+  renameTarget: null,
   workspace: {
     results: [],
     selectedResult: null,
@@ -20,11 +24,14 @@ const state = {
 const els = {
   appShell: document.getElementById("appShell"),
   songSelect: document.getElementById("songSelect"),
-  librarySongSelect: document.getElementById("librarySongSelect"),
-  librarySongInfo: document.getElementById("librarySongInfo"),
-  libraryLoadSong: document.getElementById("libraryLoadSong"),
-  libraryEditLyrics: document.getElementById("libraryEditLyrics"),
-  libraryDeleteSong: document.getElementById("libraryDeleteSong"),
+  libraryView: document.getElementById("libraryView"),
+  libraryList: document.getElementById("libraryList"),
+  libraryViewStatus: document.getElementById("libraryViewStatus"),
+  librarySearchInput: document.getElementById("librarySearchInput"),
+  addSongButton: document.getElementById("addSongButton"),
+  addLyricsButton: document.getElementById("addLyricsButton"),
+  audioImportPanel: document.getElementById("audioImportPanel"),
+  lyricsImportPanel: document.getElementById("lyricsImportPanel"),
   songTitle: document.getElementById("songTitle"),
   songAvailability: document.getElementById("songAvailability"),
   songPanel: document.getElementById("songPanel"),
@@ -37,6 +44,7 @@ const els = {
   keyField: document.getElementById("keyField"),
   keySlider: document.getElementById("keySlider"),
   keyOutput: document.getElementById("keyOutput"),
+  keySummaryValue: document.getElementById("keySummaryValue"),
   saveKey: document.getElementById("saveKey"),
   resetKey: document.getElementById("resetKey"),
   displayMode: document.getElementById("displayMode"),
@@ -45,9 +53,13 @@ const els = {
   rangeInput: document.getElementById("rangeInput"),
   learnedInput: document.getElementById("learnedInput"),
   playerView: document.getElementById("playerView"),
-  workspaceView: document.getElementById("workspaceView"),
+  searchView: document.getElementById("searchView"),
   lyrics: document.getElementById("lyrics"),
+  resumeLyrics: document.getElementById("resumeLyrics"),
   emptyState: document.getElementById("emptyState"),
+  practiceHeader: document.getElementById("practiceHeader"),
+  practiceSongTitle: document.getElementById("practiceSongTitle"),
+  practiceSongStatus: document.getElementById("practiceSongStatus"),
   controls: document.getElementById("controls"),
   audio: document.getElementById("audio"),
   floatingControls: document.getElementById("floatingControls"),
@@ -67,12 +79,22 @@ const els = {
   lyricsEditor: document.getElementById("lyricsEditor"),
   saveLyrics: document.getElementById("saveLyrics"),
   editorError: document.getElementById("editorError"),
+  renameDialog: document.getElementById("renameDialog"),
+  renameSongInput: document.getElementById("renameSongInput"),
+  renameError: document.getElementById("renameError"),
+  confirmRename: document.getElementById("confirmRename"),
+  confirmDialog: document.getElementById("confirmDialog"),
+  confirmDialogTitle: document.getElementById("confirmDialogTitle"),
+  confirmDialogMessage: document.getElementById("confirmDialogMessage"),
+  confirmDialogAction: document.getElementById("confirmDialogAction"),
   audioUploadInput: document.getElementById("audioUploadInput"),
   audioTargetSongSelect: document.getElementById("audioTargetSongSelect"),
   audioUploadButton: document.getElementById("audioUploadButton"),
   audioUploadStatus: document.getElementById("audioUploadStatus"),
   lyricsTargetSongSelect: document.getElementById("lyricsTargetSongSelect"),
   lyricsSongNameInput: document.getElementById("lyricsSongNameInput"),
+  lyricsArtistInput: document.getElementById("lyricsArtistInput"),
+  lyricsAlbumInput: document.getElementById("lyricsAlbumInput"),
   lyricsUploadInput: document.getElementById("lyricsUploadInput"),
   lyricsUploadButton: document.getElementById("lyricsUploadButton"),
   lyricsUploadStatus: document.getElementById("lyricsUploadStatus"),
@@ -81,6 +103,7 @@ const els = {
   saveLyricsText: document.getElementById("saveLyricsText"),
   lyricsTextStatus: document.getElementById("lyricsTextStatus"),
   baseUrlInput: document.getElementById("baseUrlInput"),
+  aiSettingsForm: document.getElementById("aiSettingsForm"),
   apiKeyInput: document.getElementById("apiKeyInput"),
   modelInput: document.getElementById("modelInput"),
   saveApiSettings: document.getElementById("saveApiSettings"),
@@ -89,20 +112,19 @@ const els = {
   refreshJobs: document.getElementById("refreshJobs"),
   jobList: document.getElementById("jobList"),
   workspaceStatus: document.getElementById("workspaceStatus"),
+  workspaceEditorSong: document.getElementById("workspaceEditorSong"),
   workspaceSongName: document.getElementById("workspaceSongName"),
   workspaceArtist: document.getElementById("workspaceArtist"),
   workspaceAlbum: document.getElementById("workspaceAlbum"),
   workspaceProvider: document.getElementById("workspaceProvider"),
   searchLyrics: document.getElementById("searchLyrics"),
-  usePreview: document.getElementById("usePreview"),
+  searchLyricsStatus: document.getElementById("searchLyricsStatus"),
   saveWorkspace: document.getElementById("saveWorkspace"),
   realignWorkspace: document.getElementById("realignWorkspace"),
   generateWorkspaceRuby: document.getElementById("generateWorkspaceRuby"),
   previewGenerated: document.getElementById("previewGenerated"),
-  publishWorkspace: document.getElementById("publishWorkspace"),
   searchSummary: document.getElementById("searchSummary"),
   searchResults: document.getElementById("searchResults"),
-  mergedPreview: document.getElementById("mergedPreview"),
   workspaceOriginalLrc: document.getElementById("workspaceOriginalLrc"),
   workspaceTranslationLrc: document.getElementById("workspaceTranslationLrc"),
   workspaceRomanLrc: document.getElementById("workspaceRomanLrc"),
@@ -117,17 +139,21 @@ const els = {
 
 let jobPollTimer = null;
 let audioSourceToken = 0;
+let songRequestToken = 0;
+let currentSongToken = 0;
+let pendingAudioIntent = null;
+let cancelPendingSeek = null;
 const EDGE_SWIPE_WIDTH = 36;
 const SIDEBAR_SWIPE_DISTANCE = 48;
 const SIDEBAR_SWIPE_RATIO = 1.2;
 
 function escapeHtml(value) {
   return String(value ?? "")
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#039;");
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;");
 }
 
 function formatTime(seconds) {
@@ -146,12 +172,59 @@ function formatDuration(seconds) {
   return minutes ? `${minutes}分${rest}秒` : `${rest}秒`;
 }
 
+function formatDateTime(value) {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return String(value);
+  return new Intl.DateTimeFormat("zh-CN", {
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(date);
+}
+
 function stripRubyMarkup(value) {
   const template = document.createElement("template");
-  template.innerHTML = String(value || "");
+  template.innerHTML = sanitizeLyricsHtml(value);
   template.content.querySelectorAll("rt, rp").forEach((node) => node.remove());
   template.content.querySelectorAll("ruby").forEach((node) => node.replaceWith(...node.childNodes));
   return template.innerHTML;
+}
+
+function sanitizeLyricsHtml(value) {
+  const template = document.createElement("template");
+  template.innerHTML = String(value || "");
+  const allowed = new Set(["RUBY", "RT", "RP", "BR"]);
+  for (const element of template.content.querySelectorAll("*")) {
+    if (!allowed.has(element.tagName)) {
+      element.replaceWith(document.createTextNode(element.textContent || ""));
+      continue;
+    }
+    for (const attribute of Array.from(element.attributes)) element.removeAttribute(attribute.name);
+  }
+  return template.innerHTML;
+}
+
+function confirmOperation({ title, message, actionLabel = "确认" }) {
+  return new Promise((resolve) => {
+    els.confirmDialogTitle.textContent = title;
+    els.confirmDialogMessage.textContent = message;
+    els.confirmDialogAction.textContent = actionLabel;
+    const finish = (accepted) => {
+      els.confirmDialog.removeEventListener("close", onClose);
+      els.confirmDialogAction.onclick = null;
+      resolve(accepted);
+    };
+    const onClose = () => finish(false);
+    els.confirmDialog.addEventListener("close", onClose, { once: true });
+    els.confirmDialogAction.onclick = () => {
+      els.confirmDialog.removeEventListener("close", onClose);
+      els.confirmDialog.close("confirm");
+      finish(true);
+    };
+    els.confirmDialog.showModal();
+  });
 }
 
 async function requestJson(url, options = {}) {
@@ -204,6 +277,8 @@ function setApkSyncProgress(progress) {
   if (!els.apkSyncProgress) return;
   const value = Math.max(0, Math.min(100, Number(progress) || 0));
   els.apkSyncProgress.style.width = `${value}%`;
+  const progressRow = els.apkSyncProgress.closest(".apk-sync-progress");
+  if (progressRow) progressRow.hidden = value <= 0 || value >= 100;
 }
 
 function initAndroidBridge() {
@@ -222,6 +297,28 @@ function initAndroidBridge() {
 
 window.addEventListener("utapractice-android", async (event) => {
   const detail = event.detail || {};
+  if (detail.channel === "audio") {
+    const intent = currentAudioIntent();
+    if (!intent || !intent.waitingForDownload || detail.song_name !== intent.songName) return;
+    if (detail.key != null && Number(detail.key) !== intent.key) return;
+    if (detail.status === "done") {
+      // Older APKs omit the key from this event. audioUrl verifies the cached key.
+      // If a previous key finished, request the current key after the native
+      // in-flight entry has been removed; never reload lyrics or reset A-B here.
+      if (audioSourceUrl(state.current, intent.key)) {
+        syncAudioSource();
+      } else {
+        setTimeout(() => {
+          if (currentAudioIntent() === intent) syncAudioSource();
+        }, 100);
+      }
+    } else if (detail.status === "failed") {
+      intent.shouldPlay = false;
+      els.songAvailability.textContent = `${songAvailabilityText(state.current)} · ${detail.message || "音频下载失败"}`;
+      notifyPlaybackChange();
+    }
+    return;
+  }
   if (!els.apkSyncStatus) return;
   els.apkSyncStatus.textContent = detail.message || "";
   setApkSyncProgress(detail.progress || 0);
@@ -251,16 +348,7 @@ window.addEventListener("utapractice-android", async (event) => {
 });
 
 function setPage(page) {
-  state.page = page;
-  els.sideNav.querySelectorAll("button[data-page]").forEach((node) => {
-    node.classList.toggle("active", node.dataset.page === page);
-  });
-  els.sidePages.forEach((panel) => panel.classList.toggle("active", panel.dataset.pagePanel === page));
-  els.playerView.hidden = page === "generator";
-  els.workspaceView.hidden = page !== "generator";
-  if (page === "generator") {
-    loadJobs().then(scheduleJobPollingIfNeeded).catch(() => {});
-  }
+  window.UtaShell?.navigate(page);
 }
 
 let sidebarSwipeStart = null;
@@ -287,7 +375,7 @@ function closeSidebar() {
 }
 
 function shouldIgnoreSidebarSwipe(target) {
-  return Boolean(target.closest("audio, dialog"));
+  return Boolean(target.closest('audio, dialog, input[type="range"], [role="slider"]'));
 }
 
 function onSidebarSwipeStart(event) {
@@ -411,8 +499,37 @@ function filteredSongs() {
   });
 }
 
-function selectedLibrarySong() {
-  return state.songs.find((song) => song.name === els.librarySongSelect.value) || null;
+function songTitle(song) {
+  return String(song?.title || song?.name || "未命名").trim();
+}
+
+function songArtist(song) {
+  if (Array.isArray(song?.artists) && song.artists.length) return song.artists.join(" / ");
+  return String(song?.artist || "").trim();
+}
+
+function songLabel(song) {
+  const title = songTitle(song);
+  const artist = songArtist(song);
+  return artist ? `${artist} — ${title}` : title;
+}
+
+function libraryFlags(song) {
+  const flags = [audioStatusLabel(song), song.has_lyrics ? `${song.lyrics_type?.toUpperCase()} 歌词` : "无歌词"];
+  if (song.learned) flags.push("已学会");
+  return flags.join(" · ");
+}
+
+function renderLibraryList() {
+  window.UtaShell?.renderLibrary();
+}
+
+function setImportPanel(kind) {
+  const showAudio = kind === "audio";
+  if (els.audioImportPanel) els.audioImportPanel.hidden = !showAudio;
+  if (els.lyricsImportPanel) els.lyricsImportPanel.hidden = showAudio;
+  els.addSongButton?.classList.toggle("active", showAudio);
+  els.addLyricsButton?.classList.toggle("active", !showAudio);
 }
 
 function setUploadStatus(statusEl, message, kind = "") {
@@ -429,12 +546,17 @@ function selectedFilesLabel(input) {
   return `${files.length} 个文件`;
 }
 
+function remoteAudioAvailable(song) {
+  return Boolean(song?.remote_has_audio) && song.remote_audio_playable !== false;
+}
+
 function audioPlayable(song) {
-  return Boolean(song?.has_audio) && song.audio_playable !== false;
+  return (Boolean(song?.has_audio) && song.audio_playable !== false) || remoteAudioAvailable(song);
 }
 
 function audioStatusLabel(song) {
-  if (audioPlayable(song)) return "有音频";
+  if (song?.has_audio && song.audio_playable !== false) return "有音频";
+  if (remoteAudioAvailable(song)) return "音频待下载";
   if (song?.has_audio) return "音频格式不支持";
   return "无音频";
 }
@@ -459,14 +581,57 @@ function audioErrorMessage(error) {
 
 function reportAudioPlaybackError(error) {
   if (!audioPlayable(state.current)) return;
+  const intent = currentAudioIntent();
+  if (intent) { intent.shouldPlay = false; intent.failed = true; }
   const message = audioErrorMessage(error);
   els.songAvailability.textContent = `${songAvailabilityText(state.current)} · 播放失败：${message}`;
   showToast(`播放失败：${message}`);
+  notifyPlaybackChange();
 }
 
 function playCurrentAudio() {
   if (!audioPlayable(state.current)) return;
-  els.audio.play().catch(reportAudioPlaybackError);
+  let intent = currentAudioIntent();
+  if (!els.audio.src || intent?.waitingForDownload || intent?.failed || els.audio.error) {
+    if (intent) intent.shouldPlay = true;
+    syncAudioSource({ preserveTime: true });
+    intent = currentAudioIntent();
+    if (intent) intent.shouldPlay = true;
+    notifyPlaybackChange();
+    return;
+  }
+  if (intent) {
+    intent.shouldPlay = true;
+    notifyPlaybackChange();
+    return;
+  }
+  const token = audioSourceToken;
+  els.audio.play().catch((error) => {
+    if (token === audioSourceToken) reportAudioPlaybackError(error);
+  });
+}
+
+function currentAudioIntent() {
+  const intent = pendingAudioIntent;
+  return intent && intent.songName === state.current?.name && intent.songToken === currentSongToken
+    && intent.token === audioSourceToken ? intent : null;
+}
+
+function isPlaybackRequested() {
+  return Boolean(currentAudioIntent()?.shouldPlay || !els.audio.paused);
+}
+
+function notifyPlaybackChange() {
+  window.dispatchEvent(new CustomEvent("utapractice:playbackchange", {
+    detail: { song: state.current, playing: isPlaybackRequested(), pending: Boolean(currentAudioIntent()) },
+  }));
+}
+
+function pauseCurrentAudio() {
+  const intent = currentAudioIntent();
+  if (intent) intent.shouldPlay = false;
+  els.audio.pause();
+  notifyPlaybackChange();
 }
 
 function audioSourceUrl(song, key) {
@@ -474,8 +639,9 @@ function audioSourceUrl(song, key) {
     try {
       const androidUrl = window.UtaPracticeAndroid.audioUrl(song.name, String(key));
       if (androidUrl) return androidUrl;
+      if (remoteAudioAvailable(song)) return "";
     } catch {
-      return `/api/songs/${encodeURIComponent(song.name)}/audio?key=${key}`;
+      return "";
     }
   }
   return `/api/songs/${encodeURIComponent(song.name)}/audio?key=${key}`;
@@ -503,7 +669,7 @@ function renderAudioTargetOptions() {
   for (const song of lyricOnlySongs) {
     const option = document.createElement("option");
     option.value = song.name;
-    option.textContent = song.has_audio ? `${song.name}（替换不可播放音频）` : song.name;
+    option.textContent = song.has_audio ? `${songLabel(song)}（替换不可播放音频）` : songLabel(song);
     els.audioTargetSongSelect.append(option);
   }
 
@@ -534,7 +700,7 @@ function renderLyricsTargetOptions() {
   for (const song of audioOnlySongs) {
     const option = document.createElement("option");
     option.value = song.name;
-    option.textContent = song.name;
+    option.textContent = songLabel(song);
     els.lyricsTargetSongSelect.append(option);
   }
 
@@ -564,32 +730,15 @@ function updateLyricsTextStatus() {
   setUploadStatus(els.lyricsTextStatus, label);
 }
 
-function renderLibraryInfo() {
-  const song = selectedLibrarySong();
-  if (!song) {
-    els.librarySongInfo.textContent = "请选择歌曲";
-    els.libraryLoadSong.disabled = true;
-    els.libraryEditLyrics.disabled = true;
-    els.libraryDeleteSong.disabled = true;
-    return;
-  }
-  els.librarySongInfo.textContent = `${audioStatusLabel(song)} · ${song.has_lyrics ? `${song.lyrics_type?.toUpperCase()} 歌词` : "无歌词"} · ${song.learned ? "已学会" : "未学会"}`;
-  els.libraryLoadSong.disabled = false;
-  els.libraryEditLyrics.disabled = false;
-  els.libraryDeleteSong.disabled = false;
-}
-
 function renderSongSelect() {
   const songs = filteredSongs();
   els.songSelect.innerHTML = "";
-  els.librarySongSelect.innerHTML = "";
   if (!songs.length) {
     const option = document.createElement("option");
     option.textContent = "暂无歌曲";
     option.value = "";
     els.songSelect.append(option);
-    els.librarySongSelect.append(option.cloneNode(true));
-    renderLibraryInfo();
+    renderLibraryList();
     renderAudioTargetOptions();
     renderLyricsTargetOptions();
     return;
@@ -598,39 +747,49 @@ function renderSongSelect() {
     const option = document.createElement("option");
     option.value = song.name;
     const flags = [audioPlayable(song) ? "音频" : song.has_audio ? "音频格式不支持" : null, song.has_lyrics ? song.lyrics_type?.toUpperCase() : null].filter(Boolean).join(" + ");
-    option.textContent = `${song.name} (${flags || "空条目"})`;
+    option.textContent = `${songLabel(song)} (${flags || "空条目"})`;
     els.songSelect.append(option);
-    els.librarySongSelect.append(option.cloneNode(true));
   }
 
   if (state.current && songs.some((song) => song.name === state.current.name)) {
     els.songSelect.value = state.current.name;
-    els.librarySongSelect.value = state.current.name;
-  } else {
-    loadSong(songs[0].name).catch((error) => showToast(error.message));
   }
-  renderLibraryInfo();
+  renderLibraryList();
   renderAudioTargetOptions();
   renderLyricsTargetOptions();
 }
 
 function lineText(line) {
-  const rawOriginal = line.original_html || "";
+  const rawOriginal = sanitizeLyricsHtml(line.original_html || "");
   const original = state.showRuby ? rawOriginal : stripRubyMarkup(rawOriginal);
   const translation = line.translation || "";
+  const roman = String(line.roman || "").trim();
   if (state.displayMode === "original") return original || "";
+  if (state.displayMode === "original_roman") {
+    return roman ? `${original}<br><span class="roman-text">${escapeHtml(roman)}</span>` : original;
+  }
   return translation ? `${original}<br><span class="translation-text">${escapeHtml(translation)}</span>` : original;
 }
 
 function renderLyrics() {
-  els.lyrics.className = `lyrics align-${state.align}`;
+  els.lyrics.className = `lyrics align-${state.align}${state.lyrics.length ? "" : " empty-lyrics"}`;
   els.lyrics.innerHTML = "";
   state.activeLine = null;
+  state.lyricNodes = [];
 
   if (!state.lyrics.length) {
     const empty = document.createElement("div");
     empty.className = "empty-state";
-    empty.textContent = "这首歌还没有歌词";
+    const message = document.createElement("span");
+    message.textContent = "这首歌还没有歌词";
+    empty.append(message);
+    if (state.current) {
+      const add = document.createElement("button");
+      add.type = "button";
+      add.dataset.lyricsAction = state.current.has_lyrics ? "edit" : "import";
+      add.textContent = state.current.has_lyrics ? "编辑歌词" : "添加歌词";
+      empty.append(add);
+    }
     els.lyrics.append(empty);
     return;
   }
@@ -639,25 +798,62 @@ function renderLyrics() {
     const line = state.lyrics[index];
     const node = document.createElement("div");
     node.className = "lyric-line";
+    node.tabIndex = 0;
+    node.setAttribute("role", "button");
+    node.setAttribute("aria-label", `跳转到 ${formatTime(line.time || 0)}`);
     node.dataset.startTime = String(line.time ?? 0);
-    node.dataset.endTime = String(state.lyrics[index + 1]?.time ?? 999999);
+    node.dataset.endTime = String(state.lyrics[index + 1]?.time ?? Infinity);
     node.innerHTML = lineText(line);
-    node.addEventListener("click", () => {
+    const selectLine = () => {
       if (!audioPlayable(state.current)) return;
       seekAudioTo(Number(line.time || 0), { play: true });
+    };
+    node.addEventListener("click", selectLine);
+    node.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      event.preventDefault();
+      event.stopPropagation();
+      selectLine();
     });
     els.lyrics.append(node);
+    state.lyricNodes.push(node);
   }
+}
+
+function suspendLyricFollowing() {
+  state.followLyrics = false;
+  if (els.resumeLyrics) els.resumeLyrics.hidden = !state.lyrics.length;
+}
+
+function scrollToActiveLyric() {
+  const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+  state.activeLine?.scrollIntoView({ behavior, block: "center" });
+}
+
+function resumeLyricFollowing() {
+  state.followLyrics = true;
+  if (els.resumeLyrics) els.resumeLyrics.hidden = true;
+  highlightCurrentLyric();
+  scrollToActiveLyric();
 }
 
 function seekAudioTo(time, { play = false } = {}) {
   const target = Math.max(0, Number(time) || 0);
+  const intent = currentAudioIntent();
+  if (intent) {
+    intent.time = target;
+    if (play) intent.shouldPlay = true;
+    notifyPlaybackChange();
+    return;
+  }
+  cancelPendingSeek?.();
   const token = audioSourceToken;
   const applySeek = () => {
     if (token !== audioSourceToken) return;
     const duration = Number(els.audio.duration);
     els.audio.currentTime = Number.isFinite(duration) && duration > 0 ? Math.min(target, duration) : target;
     if (play) playCurrentAudio();
+    highlightCurrentLyric();
   };
 
   if (els.audio.readyState >= 1) {
@@ -665,20 +861,30 @@ function seekAudioTo(time, { play = false } = {}) {
     return;
   }
 
-  const onReady = () => {
+  const cleanup = () => {
     els.audio.removeEventListener("loadedmetadata", onReady);
     els.audio.removeEventListener("canplay", onReady);
+    if (cancelPendingSeek === cleanup) cancelPendingSeek = null;
+  };
+  const onReady = () => {
+    cleanup();
     applySeek();
   };
+  cancelPendingSeek = cleanup;
   els.audio.addEventListener("loadedmetadata", onReady, { once: true });
   els.audio.addEventListener("canplay", onReady, { once: true });
 }
 
 function resetAudioElement() {
   audioSourceToken += 1;
+  pendingAudioIntent = null;
+  cancelPendingSeek?.();
+  const rate = els.audio.playbackRate || 1;
   els.audio.pause();
   els.audio.removeAttribute("src");
   els.audio.load();
+  els.audio.defaultPlaybackRate = rate;
+  els.audio.playbackRate = rate;
   try {
     els.audio.currentTime = 0;
   } catch {
@@ -688,43 +894,95 @@ function resetAudioElement() {
 
 function syncAudioSource({ preserveTime = true } = {}) {
   if (!audioPlayable(state.current)) return;
+  const previous = currentAudioIntent();
   const key = Number(els.keySlider.value);
-  const currentTime = preserveTime ? els.audio.currentTime || 0 : 0;
-  const wasPaused = els.audio.paused;
+  const sourceUrl = audioSourceUrl(state.current, key);
+  const currentTime = preserveTime ? (previous?.time ?? els.audio.currentTime) || 0 : 0;
+  const rate = previous?.rate || els.audio.playbackRate || 1;
+  const shouldPlay = previous ? previous.shouldPlay : !els.audio.paused;
   const token = ++audioSourceToken;
+  cancelPendingSeek?.();
+  const intent = {
+    songName: state.current.name, songToken: currentSongToken, key, time: currentTime,
+    rate, shouldPlay, token, waitingForDownload: !sourceUrl,
+  };
+  pendingAudioIntent = intent;
   els.keyOutput.value = String(key);
-  els.audio.addEventListener(
-    "loadedmetadata",
-    () => {
-      if (token !== audioSourceToken) return;
-      if (currentTime > 0 && currentTime < els.audio.duration) els.audio.currentTime = currentTime;
-      if (!wasPaused) playCurrentAudio();
-    },
-    { once: true },
-  );
-  els.audio.src = audioSourceUrl(state.current, key);
+  if (els.keySummaryValue) els.keySummaryValue.textContent = key > 0 ? `+${key}` : String(key);
+  els.audio.pause();
+  els.audio.defaultPlaybackRate = rate;
+  if (!sourceUrl) {
+    els.audio.removeAttribute("src");
+    els.audio.load();
+    els.audio.playbackRate = rate;
+    if (remoteAudioAvailable(state.current) && typeof window.UtaPracticeAndroid?.ensureAudio === "function") {
+      els.songAvailability.textContent = `${songAvailabilityText(state.current)} · 正在下载音频…`;
+      try {
+        window.UtaPracticeAndroid.ensureAudio(intent.songName, String(key));
+      } catch (error) {
+        intent.shouldPlay = false;
+        reportAudioPlaybackError(error);
+      }
+    }
+    notifyPlaybackChange();
+    return;
+  }
+  els.audio.addEventListener("loadedmetadata", () => {
+    if (token !== audioSourceToken || currentAudioIntent() !== intent) return;
+    const duration = Number(els.audio.duration);
+    els.audio.playbackRate = intent.rate;
+    els.audio.currentTime = Number.isFinite(duration) && duration > 0 ? Math.min(intent.time, duration) : intent.time;
+    pendingAudioIntent = null;
+    els.songAvailability.textContent = songAvailabilityText(state.current);
+    if (intent.shouldPlay) playCurrentAudio();
+    highlightCurrentLyric();
+    notifyPlaybackChange();
+  }, { once: true });
+  els.audio.src = sourceUrl;
   els.audio.load();
+  els.audio.playbackRate = rate;
+  notifyPlaybackChange();
 }
 
 async function loadSongs() {
   state.songs = await requestJson("/api/songs");
   renderSongSelect();
+  window.dispatchEvent(new CustomEvent("utapractice:librarychange", { detail: { songs: state.songs } }));
+  return state.songs;
 }
 
-async function loadSong(name) {
-  if (!name) return;
-  const song = await requestJson(`/api/songs/${encodeURIComponent(name)}`);
+// Resolves to the committed song, or null when a newer request supersedes it.
+// Playback options also apply while Android downloads the requested song/key.
+async function loadSong(name, { play = false, time = 0, rate } = {}) {
+  if (!name) return null;
+  const requestToken = ++songRequestToken;
+  let song;
+  try {
+    song = await requestJson(`/api/songs/${encodeURIComponent(name)}`);
+  } catch (error) {
+    if (requestToken !== songRequestToken) return null;
+    throw error;
+  }
+  if (requestToken !== songRequestToken) return null;
+  currentSongToken = requestToken;
   state.current = song;
   state.lyrics = song.lyrics || [];
 
   els.emptyState.hidden = true;
+  els.practiceHeader.hidden = audioPlayable(song);
+  els.practiceSongTitle.textContent = songLabel(song);
+  els.practiceSongStatus.textContent = !audioPlayable(song) ? (song.has_audio ? "音频格式暂不支持，仍可查看歌词" : "仅有歌词，可以稍后添加音频") : "";
   els.songPanel.hidden = false;
   els.settingsPanel.hidden = false;
-  els.songTitle.textContent = `♫ ${song.name}`;
+  els.songTitle.textContent = songTitle(song);
   const canPlay = audioPlayable(song);
   els.songAvailability.textContent = songAvailabilityText(song);
   els.keySlider.value = String(song.saved_key || 0);
   els.keyOutput.value = String(song.saved_key || 0);
+  if (els.keySummaryValue) {
+    const savedKey = Number(song.saved_key || 0);
+    els.keySummaryValue.textContent = savedKey > 0 ? `+${savedKey}` : String(savedKey);
+  }
   els.rangeInput.value = song.range || "";
   els.learnedInput.checked = Boolean(song.learned);
   els.keyField.hidden = !canPlay;
@@ -735,25 +993,52 @@ async function loadSong(name) {
   resetAudioElement();
   resetAB();
 
-  if (canPlay) syncAudioSource({ preserveTime: false });
+  if (Number.isFinite(rate) && rate > 0) {
+    els.audio.defaultPlaybackRate = rate;
+    els.audio.playbackRate = rate;
+  }
+  if (canPlay) {
+    syncAudioSource({ preserveTime: false });
+    const intent = currentAudioIntent();
+    if (intent) {
+      intent.time = Math.max(0, Number(time) || 0);
+      intent.shouldPlay = Boolean(play);
+    }
+  }
+  state.followLyrics = true;
+  if (els.resumeLyrics) els.resumeLyrics.hidden = true;
   renderLyrics();
   els.songSelect.value = song.name;
-  els.librarySongSelect.value = song.name;
-  renderLibraryInfo();
+  window.dispatchEvent(new CustomEvent("utapractice:songchange", { detail: { song } }));
+  notifyPlaybackChange();
+  return song;
 }
 
 async function refreshSongsAfterLibraryMutation(affectedName = "") {
   const previousCurrent = state.current?.name || "";
+  const requestToken = songRequestToken;
   await loadSongs();
-  const reloadName = [affectedName, previousCurrent].find((name) => name && state.songs.some((song) => song.name === name));
-  if (reloadName) await loadSong(reloadName);
+  // Importing another song must not interrupt listening or supersede a user selection.
+  if (songRequestToken !== requestToken) return;
+  const stillExists = state.songs.some((song) => song.name === previousCurrent);
+  if (stillExists && affectedName && affectedName !== previousCurrent) return;
+  const reloadName = [stillExists ? previousCurrent : affectedName, state.songs[0]?.name]
+    .find((name) => name && state.songs.some((song) => song.name === name));
+  if (!reloadName) return;
+  const pending = currentAudioIntent();
+  const position = pending?.time ?? els.audio.currentTime;
+  const rate = pending?.rate ?? els.audio.playbackRate;
+  const play = isPlaybackRequested();
+  const ab = { ...state.ab };
+  const loaded = await loadSong(reloadName, { time: position, rate, play });
+  if (loaded && previousCurrent) { state.ab = ab; updateABStatus(); }
 }
 
 function highlightCurrentLyric() {
   if (!audioPlayable(state.current)) return;
   if (enforceABLoop()) return;
   const currentTime = els.audio.currentTime;
-  const lines = els.lyrics.querySelectorAll(".lyric-line");
+  const lines = state.lyricNodes;
   for (const line of lines) {
     const start = Number(line.dataset.startTime);
     const end = Number(line.dataset.endTime);
@@ -762,7 +1047,7 @@ function highlightCurrentLyric() {
         state.activeLine?.classList.remove("active");
         line.classList.add("active");
         state.activeLine = line;
-        line.scrollIntoView({ behavior: "smooth", block: "center" });
+        if (state.followLyrics) scrollToActiveLyric();
       }
       return;
     }
@@ -772,7 +1057,7 @@ function highlightCurrentLyric() {
 }
 
 function enforceABLoop() {
-  if (!audioPlayable(state.current) || !abLoopActive()) return false;
+  if (!audioPlayable(state.current) || !abLoopActive() || els.audio.paused) return false;
   const currentTime = els.audio.currentTime || 0;
   if (currentTime >= state.ab.b) {
     els.audio.currentTime = state.ab.a;
@@ -787,15 +1072,17 @@ window.UtaPracticeKeepAliveTick = () => {
   syncAndroidLoopKeepAlive();
 };
 
-async function saveMeta(patch, message) {
-  if (!state.current) return;
-  const result = await requestJson(`/api/songs/${encodeURIComponent(state.current.name)}/meta`, {
+async function saveMeta(patch, message, name = state.current?.name) {
+  if (!name) return;
+  const result = await requestJson(`/api/songs/${encodeURIComponent(name)}/meta`, {
     method: "POST",
     body: JSON.stringify(patch),
   });
-  Object.assign(state.current, result.info || {});
-  const song = state.songs.find((item) => item.name === state.current.name);
+  if (state.current?.name === name) Object.assign(state.current, result.info || {});
+  const song = state.songs.find((item) => item.name === name);
   if (song) Object.assign(song, result.info || {});
+  renderLibraryList();
+  window.UtaShell?.updatePlayer();
   showToast(message);
 }
 
@@ -869,7 +1156,7 @@ function importAndroidLyricsFile() {
   const label = targetSong || songName;
   setUploadStatus(els.lyricsUploadStatus, label ? `请选择要导入到「${label}」的歌词` : "请选择要导入的歌词");
   try {
-    window.UtaPracticeAndroid.chooseLyricsForSong(targetSong || songName);
+    window.UtaPracticeAndroid.chooseLyricsForSong(targetSong || songName, els.lyricsArtistInput?.value.trim() || "");
   } catch (error) {
     if (els.lyricsUploadButton) els.lyricsUploadButton.disabled = false;
     setUploadStatus(els.lyricsUploadStatus, error.message, "error");
@@ -882,6 +1169,8 @@ async function uploadLyricsFiles() {
   const files = Array.from(els.lyricsUploadInput?.files || []);
   const target_song = els.lyricsTargetSongSelect?.value || "";
   const song_name = els.lyricsSongNameInput?.value.trim() || "";
+  const artist = els.lyricsArtistInput?.value.trim() || "";
+  const album = els.lyricsAlbumInput?.value.trim() || "";
   if (target_song && files.length !== 1) {
     setUploadStatus(els.lyricsUploadStatus, "关联歌曲时只能上传一个歌词文件", "error");
     return;
@@ -892,7 +1181,7 @@ async function uploadLyricsFiles() {
     url: "/api/upload/lyrics",
     statusEl: els.lyricsUploadStatus,
     button: els.lyricsUploadButton,
-    formFields: { target_song, song_name },
+    formFields: { target_song, song_name, artist, album },
     successMessage: "歌词上传完成",
   });
 }
@@ -902,6 +1191,8 @@ async function saveLyricsText() {
   const song_name = els.lyricsSongNameInput?.value.trim() || "";
   const lyrics_text = els.lyricsTextInput?.value.trim() || "";
   const lyrics_type = els.lyricsTextType?.value || "lrc";
+  const artist = els.lyricsArtistInput?.value.trim() || "";
+  const album = els.lyricsAlbumInput?.value.trim() || "";
   if (!target_song && !song_name) {
     setUploadStatus(els.lyricsTextStatus, "请选择已有歌曲或填写新歌词歌名", "error");
     return;
@@ -916,7 +1207,7 @@ async function saveLyricsText() {
   try {
     const result = await requestJson("/api/upload/lyrics-text", {
       method: "POST",
-      body: JSON.stringify({ target_song, song_name, lyrics_text, lyrics_type }),
+      body: JSON.stringify({ target_song, song_name, artist, album, lyrics_text, lyrics_type }),
     });
     await refreshSongsAfterLibraryMutation(result.song_name || target_song || song_name);
     setUploadStatus(els.lyricsTextStatus, `已保存：${result.song_name}`, "success");
@@ -956,25 +1247,20 @@ function jobHasFinalFailureLog(job) {
 }
 
 function jobTypeLabel(job) {
-  if (job.type === "generate_ruby_from_rows") return "工作页 ruby 生成";
-  if (job.mode === "chunked") return "旧版实验性分段";
-  return "旧版稳定整首";
+  if (job.type === "generate_ruby_from_rows") return "歌词注音生成";
+  return "历史任务（旧流程）";
 }
 
-function workspaceJobReadyForPublish(job) {
+function workspaceJobReadyForOpen(job) {
   return job.type === "generate_ruby_from_rows" && job.status === "done" && !jobHasFinalFailureLog(job);
 }
 
 async function openWorkspaceJob(job) {
   if (!job?.song_name) return;
-  setPage("generator");
+  setPage("search");
   await loadWorkspace(job.song_name);
   await previewGenerated({ refreshWorkspace: true });
-}
-
-async function publishWorkspaceJob(job) {
-  await openWorkspaceJob(job);
-  await publishWorkspace();
+  document.getElementById("generatedResults")?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
 function renderJobs(jobs) {
@@ -1005,7 +1291,8 @@ function renderJobs(jobs) {
         : job.duration_seconds;
     const duration = runningSeconds == null ? "" : ` · AI 用时 ${formatDuration(runningSeconds)}`;
     const progress = Number.isFinite(Number(job.progress)) ? ` · ${Number(job.progress)}%` : "";
-    meta.textContent = `${jobTypeLabel(job)}${progress}${duration} · ${job.updated_at || job.created_at || ""}`;
+    const updatedAt = formatDateTime(job.updated_at || job.created_at);
+    meta.textContent = `${jobTypeLabel(job)}${progress}${duration}${updatedAt ? ` · ${updatedAt}` : ""}`;
     item.append(meta);
 
     if (Number.isFinite(Number(job.progress))) {
@@ -1016,22 +1303,19 @@ function renderJobs(jobs) {
     }
 
     const stepMessages = jobStepMessages(job);
-    const steps = document.createElement("div");
-    steps.className = "job-steps";
-    for (const message of stepMessages.slice(-8)) {
-      const line = document.createElement("div");
-      line.className = "job-step-line";
-      line.textContent = message;
-      steps.append(line);
+    if (stepMessages.length) {
+      const latest = document.createElement("p");
+      latest.className = "job-latest-step";
+      latest.textContent = stepMessages[stepMessages.length - 1];
+      item.append(latest);
     }
-    item.append(steps);
 
-    if (stepMessages.length > 8) {
+    if (stepMessages.length > 1) {
       const details = document.createElement("details");
       details.className = "job-log-details";
       details.open = displayStatus === "failed" || displayStatus === "warning";
       const summary = document.createElement("summary");
-      summary.textContent = `查看全部日志（${stepMessages.length} 条）`;
+      summary.textContent = `查看过程（${stepMessages.length} 条）`;
       details.append(summary);
       const allSteps = document.createElement("div");
       allSteps.className = "job-steps";
@@ -1057,13 +1341,30 @@ function renderJobs(jobs) {
       });
       item.append(stopButton);
     }
-    if (workspaceJobReadyForPublish(job)) {
+    if ((job.status === "failed" || job.status === "stopped") && job.type === "generate_ruby_from_rows") {
+      const retryButton = document.createElement("button");
+      retryButton.type = "button";
+      retryButton.textContent = "重试";
+      retryButton.className = "job-retry-button";
+      retryButton.addEventListener("click", async () => {
+        try {
+          await requestJson(`/api/convert-jobs/${encodeURIComponent(job.id)}/retry`, { method: "POST", body: JSON.stringify({}) });
+          await loadJobs();
+          scheduleJobPolling();
+          showToast("已重新加入队列");
+        } catch (error) {
+          showToast(error.message);
+        }
+      });
+      item.append(retryButton);
+    }
+    if (workspaceJobReadyForOpen(job)) {
       const actions = document.createElement("div");
       actions.className = "job-actions";
 
       const button = document.createElement("button");
       button.type = "button";
-      button.textContent = "打开工作源";
+      button.textContent = "打开生成结果";
       button.addEventListener("click", async () => {
         try {
           await openWorkspaceJob(job);
@@ -1072,35 +1373,27 @@ function renderJobs(jobs) {
         }
       });
       actions.append(button);
-
-      {
-        const button = document.createElement("button");
-        button.type = "button";
-        button.textContent = "发布正式歌词";
-        button.addEventListener("click", async () => {
-          try {
-            await publishWorkspaceJob(job);
-          } catch (error) {
-            showToast(error.message);
-          }
-        });
-        actions.append(button);
-      }
       item.append(actions);
     } else if (job.status === "done" && job.type !== "generate_ruby_from_rows") {
       const note = document.createElement("p");
       note.className = "meta-line";
-      note.textContent = "旧版任务已直接写入正式歌词，无需转正";
+      note.textContent = "历史任务已完成，结果已写入正式歌词";
       item.append(note);
     }
     if (["done", "failed", "stopped"].includes(job.status)) {
       const deleteButton = document.createElement("button");
       deleteButton.type = "button";
       deleteButton.className = "job-delete-button";
-      deleteButton.textContent = "×";
+      deleteButton.textContent = "删除";
       deleteButton.title = "删除任务";
       deleteButton.setAttribute("aria-label", "删除任务");
       deleteButton.addEventListener("click", async () => {
+        const accepted = await confirmOperation({
+          title: "删除任务记录",
+          message: `确定删除「${job.song_name || "未命名"}」的任务记录吗？已经生成的歌词不会受影响。`,
+          actionLabel: "删除记录",
+        });
+        if (!accepted) return;
         await requestJson(`/api/convert-jobs/${encodeURIComponent(job.id)}`, { method: "DELETE" });
         await loadJobs();
       });
@@ -1128,6 +1421,7 @@ function scheduleJobPolling() {
       if (!jobs.some((job) => job.status === "queued" || job.status === "running")) {
         clearInterval(jobPollTimer);
         jobPollTimer = null;
+        if (state.current?.name) await refreshSongsAfterLibraryMutation(state.current.name);
       }
     } catch {
       clearInterval(jobPollTimer);
@@ -1144,13 +1438,16 @@ function setWorkspaceStatus(message) {
   els.workspaceStatus.textContent = message;
 }
 
+function setSearchLyricsStatus(message) {
+  if (els.searchLyricsStatus) els.searchLyricsStatus.textContent = message;
+}
+
 function renderSearchResults() {
   els.searchResults.innerHTML = "";
   els.searchSummary.textContent = state.workspace.results.length ? `${state.workspace.results.length} 条结果` : "暂无结果";
   state.workspace.results.forEach((result, index) => {
-    const button = document.createElement("div");
-    button.setAttribute("role", "button");
-    button.tabIndex = 0;
+    const button = document.createElement("button");
+    button.type = "button";
     button.className = "search-result";
     button.dataset.index = String(index);
     button.innerHTML = `
@@ -1159,17 +1456,12 @@ function renderSearchResults() {
       <em>${escapeHtml(result.provider)} · ${result.duration ? formatTime(result.duration) : "未知时长"} · ${result.has_translation ? "含翻译" : "无翻译"}${result.has_roman ? " · 含注音" : ""}${result.has_word_timing ? " · 含逐字" : ""}</em>
     `;
     button.addEventListener("click", () => selectSearchResult(index));
-    button.addEventListener("keydown", (event) => {
-      if (event.key === "Enter" || event.key === " ") {
-        event.preventDefault();
-        selectSearchResult(index);
-      }
-    });
     els.searchResults.append(button);
   });
 }
 
 function renderMergedRows(rows) {
+  if (!els.mergedPreview) return;
   els.mergedPreview.innerHTML = "";
   if (!rows?.length) {
     els.mergedPreview.textContent = "暂无可预览内容";
@@ -1195,13 +1487,17 @@ function renderGenerated(lyrics) {
     els.generatedPreviewBox.textContent = "暂无生成结果";
     return;
   }
+  const results = document.getElementById("generatedResults");
+  if (results) results.open = true;
+  window.UtaShell?.showLyricsWorkspace?.("generatedResults");
   for (const line of lyrics) {
     const item = document.createElement("div");
     item.className = "generated-row";
     item.innerHTML = `
       <span>${formatTime(line.time)}</span>
-      <strong>${line.original_html || ""}</strong>
+      <strong>${sanitizeLyricsHtml(line.original_html || "")}</strong>
       ${line.translation ? `<small>${escapeHtml(line.translation)}</small>` : ""}
+      ${line.roman ? `<small>${escapeHtml(line.roman)}</small>` : ""}
     `;
     els.generatedPreviewBox.append(item);
   }
@@ -1230,13 +1526,14 @@ function workspaceEditorIsEmpty() {
 function workspaceHasGenerated(workspace) {
   return (
     workspaceMatchesEditor(workspace) &&
-    ["generated", "published"].includes(workspace.status) &&
+    workspace.status === "generated" &&
     Array.isArray(workspace.generated_lyrics) &&
     workspace.generated_lyrics.length > 0
   );
 }
 
 function clearGeneratedPreview(message) {
+  window.UtaLocalLyrics?.invalidate();
   renderGenerated([]);
   if (state.workspace.data) {
     state.workspace.data.generated_lyrics = [];
@@ -1246,9 +1543,16 @@ function clearGeneratedPreview(message) {
 }
 
 function populateWorkspace(workspace) {
+  window.UtaLocalLyrics?.invalidate();
+  const workshop = document.getElementById("lyricsWorkshop");
+  if (workshop) workshop.open = true;
+  window.UtaShell?.showLyricsWorkspace?.("lyricsWorkshop");
   state.workspace.data = workspace;
   els.workspaceSongName.value = workspace.song_name || workspaceName();
   els.workspaceArtist.value = workspace.artist || "";
+  if (els.workspaceEditorSong) {
+    els.workspaceEditorSong.textContent = `正在编辑：${workspace.song_name || ""}`;
+  }
   els.workspaceOriginalLrc.value = workspace.original_lrc || "";
   els.workspaceTranslationLrc.value = workspace.translation_lrc || "";
   els.workspaceRomanLrc.value = workspace.roman_lrc || "";
@@ -1257,6 +1561,10 @@ function populateWorkspace(workspace) {
 }
 
 function renderPreview(preview) {
+  window.UtaLocalLyrics?.invalidate();
+  const workshop = document.getElementById("lyricsWorkshop");
+  if (workshop) workshop.open = true;
+  window.UtaShell?.showLyricsWorkspace?.("lyricsWorkshop");
   state.workspace.preview = preview;
   els.workspaceOriginalLrc.value = preview.original_lrc || "";
   els.workspaceTranslationLrc.value = preview.translation_lrc || "";
@@ -1269,34 +1577,49 @@ async function selectSearchResult(index) {
   const result = state.workspace.results[index];
   if (!result) return;
   state.workspace.selectedResult = result;
+  // 选中结果后使用实际曲名，确保草稿、任务和正式歌词名称一致。
+  if (result.title) els.workspaceSongName.value = result.title;
+  if (els.workspaceArtist) els.workspaceArtist.value = result.artist || "";
+  if (els.workspaceAlbum) els.workspaceAlbum.value = result.album || "";
   els.searchResults.querySelectorAll(".search-result").forEach((node) => node.classList.toggle("active", Number(node.dataset.index) === index));
-  setWorkspaceStatus(`正在预览：${result.provider} · ${result.title || ""}`);
+  const message = `正在预览：${result.provider} · ${result.title || ""}`;
+  setWorkspaceStatus(message);
+  setSearchLyricsStatus(message);
   try {
     const preview = await requestJson("/api/lyrics-preview", {
       method: "POST",
       body: JSON.stringify({ result }),
     });
     renderPreview(preview);
-    setWorkspaceStatus(`已预览 ${result.provider} 版本，尚未保存`);
+    const doneMessage = `已预览 ${result.provider} 版本，尚未保存`;
+    setWorkspaceStatus(doneMessage);
+    setSearchLyricsStatus(doneMessage);
   } catch (error) {
     setWorkspaceStatus(`预览失败：${error.message}`);
+    setSearchLyricsStatus(`预览失败：${error.message}`);
     showToast("预览失败");
   }
 }
 
-async function searchLyrics() {
-  const songName = workspaceName();
+let searchRequestRevision = 0;
+async function searchAll() {
+  const songName = (document.getElementById("searchQueryInput")?.value ?? workspaceName()).trim();
   if (!songName) {
     showToast("请先输入歌曲名");
     return;
   }
-  els.searchLyrics.disabled = true;
-  setWorkspaceStatus("正在搜索歌词来源...");
+  const revision = ++searchRequestRevision;
+  const starting = "正在同时搜索歌词来源与网易云歌曲...";
+  setWorkspaceStatus(starting);
+  setSearchLyricsStatus(starting);
+  if (typeof window.searchNeteaseSongs === "function") {
+    window.searchNeteaseSongs(songName).catch(() => {});
+  }
   try {
     const payload = {
       song_name: songName,
-      artist: els.workspaceArtist.value.trim(),
-      album: els.workspaceAlbum.value.trim(),
+      artist: (document.getElementById("searchArtistInput")?.value ?? els.workspaceArtist.value).trim(),
+      album: (document.getElementById("searchAlbumInput")?.value ?? els.workspaceAlbum.value).trim(),
       provider: els.workspaceProvider.value,
       duration:
         state.current?.name === songName && Number.isFinite(els.audio.duration) && els.audio.duration > 0
@@ -1304,15 +1627,25 @@ async function searchLyrics() {
           : null,
     };
     const result = await requestJson("/api/lyrics-search", { method: "POST", body: JSON.stringify(payload) });
+    if (revision !== searchRequestRevision) return;
     state.workspace.results = result.results || [];
     state.workspace.selectedResult = null;
     state.workspace.preview = null;
     renderSearchResults();
     clearGeneratedPreview();
     const errorCount = Object.keys(result.errors || {}).length;
-    setWorkspaceStatus(errorCount ? `搜索完成，${errorCount} 个来源失败，已显示可用结果` : "搜索完成");
+    const doneMessage = state.workspace.results.length
+      ? `找到 ${state.workspace.results.length} 条歌词${errorCount ? `，${errorCount} 个来源失败` : ""}`
+      : errorCount
+        ? `搜索完成，但 ${errorCount} 个来源均失败`
+        : "没有找到歌词";
+    setWorkspaceStatus(doneMessage);
+    setSearchLyricsStatus(errorCount ? `${errorCount} 个歌词来源暂不可用` : "");
   } catch (error) {
-    setWorkspaceStatus(`搜索失败：${error.message}`);
+    if (revision !== searchRequestRevision) return;
+    const failedMessage = `搜索失败：${error.message}`;
+    setWorkspaceStatus(failedMessage);
+    setSearchLyricsStatus("歌词搜索暂不可用，请稍后重试");
     showToast("搜索失败");
   } finally {
     els.searchLyrics.disabled = false;
@@ -1355,40 +1688,16 @@ async function saveWorkspace({ silent = false } = {}) {
   });
   populateWorkspace(workspace);
   if (!silent) {
-    setWorkspaceStatus("工作源已保存");
-    showToast("工作源已保存");
+    setWorkspaceStatus("歌词草稿已保存");
+    showToast("草稿已保存");
   }
   return workspace;
-}
-
-async function usePreview() {
-  const songName = workspaceName();
-  if (!songName) {
-    showToast("请先输入歌曲名");
-    return;
-  }
-  if (!state.workspace.selectedResult || !state.workspace.preview) {
-    showToast("请先选择一个搜索结果");
-    return;
-  }
-  const workspace = await requestJson(`/api/lyrics-workspace/${encodeURIComponent(songName)}/use-preview`, {
-    method: "POST",
-    body: JSON.stringify({
-      song_name: songName,
-      artist: els.workspaceArtist.value.trim(),
-      result: state.workspace.selectedResult,
-      preview: state.workspace.preview,
-    }),
-  });
-  populateWorkspace(workspace);
-  setWorkspaceStatus("已保存为工作源");
-  showToast("已保存工作源");
 }
 
 async function loadWorkspace(name) {
   const workspace = await requestJson(`/api/lyrics-workspace/${encodeURIComponent(name)}`);
   populateWorkspace(workspace);
-  setWorkspaceStatus(`已载入工作源：${workspace.song_name}`);
+  setWorkspaceStatus(`已载入歌词草稿：${workspace.song_name}`);
   return workspace;
 }
 
@@ -1442,35 +1751,19 @@ async function previewGenerated({ refreshWorkspace = false } = {}) {
     if (workspaceEditorIsEmpty()) {
       populateWorkspace(workspace);
     } else {
-      clearGeneratedPreview("当前编辑内容和已保存工作源不一致，请先保存并重新生成");
+      clearGeneratedPreview("当前内容和已保存草稿不一致，请先保存并重新生成");
       showToast("没有当前内容对应的生成结果");
       return;
     }
   }
   if (!workspaceHasGenerated(workspace)) {
-    const message = workspace.status === "generating" ? "当前任务仍在生成中，完成后再预览" : "当前工作源尚未生成结果";
+    const message = workspace.status === "generating" ? "当前任务仍在生成中，完成后再预览" : "当前草稿尚未生成结果";
     clearGeneratedPreview(message);
     showToast("暂无可预览的生成结果");
     return;
   }
   populateWorkspace(workspace);
   setWorkspaceStatus(`已载入当前生成结果：${workspace.generated_lyrics.length} 行`);
-}
-
-async function publishWorkspace() {
-  const name = workspaceName();
-  if (!name) {
-    showToast("请先输入歌曲名");
-    return;
-  }
-  const result = await requestJson(`/api/lyrics-workspace/${encodeURIComponent(name)}/publish`, {
-    method: "POST",
-    body: JSON.stringify({}),
-  });
-  setWorkspaceStatus(`已发布正式歌词：${result.published_count ?? result.lyrics_count} 行`);
-  await loadSongs();
-  if (state.current?.name === name) await loadSong(name);
-  showToast("已发布为正式歌词");
 }
 
 els.filterGroup.addEventListener("click", (event) => {
@@ -1480,38 +1773,29 @@ els.filterGroup.addEventListener("click", (event) => {
   els.filterGroup.querySelectorAll("button").forEach((node) => node.classList.toggle("active", node === button));
   renderSongSelect();
 });
+els.aiSettingsForm?.addEventListener("submit", (event) => event.preventDefault());
+els.librarySearchInput?.addEventListener("input", () => {
+  state.libraryQuery = els.librarySearchInput.value;
+  renderLibraryList();
+});
 
 els.songSelect.addEventListener("change", () => loadSong(els.songSelect.value));
-els.librarySongSelect.addEventListener("change", renderLibraryInfo);
-els.libraryLoadSong.addEventListener("click", async () => {
-  await loadSong(els.librarySongSelect.value);
-  setPage("practice");
-  closeSidebarOnMobile();
-});
-els.libraryEditLyrics.addEventListener("click", async () => {
-  const song = selectedLibrarySong();
-  if (!song) return;
-  if (!state.current || state.current.name !== song.name) await loadSong(song.name);
-  els.editLyrics.click();
-});
-els.libraryDeleteSong.addEventListener("click", async () => {
-  const song = selectedLibrarySong();
-  if (!song) return;
-  if (!confirm(`确定删除「${song.name}」吗？文件会移动到归档目录。`)) return;
-  await requestJson(`/api/songs/${encodeURIComponent(song.name)}/delete`, { method: "POST" });
-  state.current = null;
-  await loadSongs();
-  showToast("歌曲已归档");
-});
+els.addSongButton?.addEventListener("click", () => setImportPanel("audio"));
+els.addLyricsButton?.addEventListener("click", () => setImportPanel("lyrics"));
 
 els.keySlider.addEventListener("input", () => {
   els.keyOutput.value = els.keySlider.value;
+  if (els.keySummaryValue) {
+    const key = Number(els.keySlider.value);
+    els.keySummaryValue.textContent = key > 0 ? `+${key}` : String(key);
+  }
 });
 els.keySlider.addEventListener("change", syncAudioSource);
 els.saveKey.addEventListener("click", () => saveMeta({ saved_key: Number(els.keySlider.value) }, "默认 Key 已保存"));
 els.resetKey.addEventListener("click", () => {
   els.keySlider.value = "0";
   els.keyOutput.value = "0";
+  if (els.keySummaryValue) els.keySummaryValue.textContent = "0";
   syncAudioSource();
 });
 els.displayMode.addEventListener("change", () => {
@@ -1546,14 +1830,38 @@ if (els.apkSyncAll) {
     }
   });
 }
+els.lyrics.addEventListener("wheel", suspendLyricFollowing, { passive: true });
+let lyricTouchStart = null;
+els.lyrics.addEventListener("touchstart", (event) => {
+  const touch = event.touches[0];
+  lyricTouchStart = touch ? { x: touch.clientX, y: touch.clientY } : null;
+}, { passive: true });
+els.lyrics.addEventListener("touchmove", (event) => {
+  const touch = event.touches[0];
+  if (touch && lyricTouchStart && Math.hypot(touch.clientX - lyricTouchStart.x, touch.clientY - lyricTouchStart.y) > 8) {
+    // Revealing the resume control on touchstart can steal the lyric's click.
+    suspendLyricFollowing();
+    lyricTouchStart = null;
+  }
+}, { passive: true });
+for (const type of ["touchend", "touchcancel"]) els.lyrics.addEventListener(type, () => { lyricTouchStart = null; }, { passive: true });
+els.lyrics.addEventListener("keydown", (event) => {
+  if (["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End"].includes(event.key)) suspendLyricFollowing();
+});
+els.resumeLyrics?.addEventListener("click", resumeLyricFollowing);
 els.audio.addEventListener("timeupdate", highlightCurrentLyric);
+els.audio.addEventListener("ratechange", () => {
+  const intent = currentAudioIntent();
+  if (intent) intent.rate = els.audio.playbackRate;
+  els.audio.defaultPlaybackRate = els.audio.playbackRate;
+});
 els.audio.addEventListener("play", () => {
-  els.playButton.textContent = "II";
   syncAndroidLoopKeepAlive();
+  notifyPlaybackChange();
 });
 els.audio.addEventListener("pause", () => {
-  els.playButton.textContent = "▶";
   syncAndroidLoopKeepAlive();
+  notifyPlaybackChange();
 });
 els.audio.addEventListener("ended", () => {
   syncAndroidLoopKeepAlive();
@@ -1564,14 +1872,17 @@ els.audio.addEventListener("error", () => {
 });
 els.playButton.addEventListener("click", () => {
   if (!audioPlayable(state.current)) return;
-  if (els.audio.paused) playCurrentAudio();
-  else els.audio.pause();
+  if (isPlaybackRequested()) pauseCurrentAudio();
+  else playCurrentAudio();
 });
 els.speedButton.addEventListener("click", () => {
   const rates = [1, 0.9, 0.8, 0.5];
   const currentIndex = rates.findIndex((rate) => Math.abs(els.audio.playbackRate - rate) < 0.01);
   const next = rates[(currentIndex + 1) % rates.length];
+  els.audio.defaultPlaybackRate = next;
   els.audio.playbackRate = next;
+  const intent = currentAudioIntent();
+  if (intent) intent.rate = next;
   els.speedButton.textContent = `${next.toFixed(2).replace(".00", "")}x`;
 });
 els.setAButton.addEventListener("click", () => setABPoint("a"));
@@ -1583,41 +1894,83 @@ els.mobileABButton.addEventListener("pointerdown", () => els.abHint.classList.ad
   els.mobileABButton.addEventListener(eventName, () => els.abHint.classList.remove("visible"));
 });
 
-els.sideNav.addEventListener("click", (event) => {
-  const button = event.target.closest("button[data-page]");
-  if (!button) return;
-  setPage(button.dataset.page);
-});
 document.addEventListener("keydown", (event) => {
-  if (["INPUT", "TEXTAREA", "SELECT"].includes(event.target.tagName)) return;
-  if (event.code === "Space" && audioPlayable(state.current) && state.page !== "generator") {
+  if (event.target.closest("input, textarea, select, button, dialog, [contenteditable=true], [role=button]")) return;
+  if (event.code === "Space" && audioPlayable(state.current) && state.page === "practice") {
     event.preventDefault();
     els.playButton.click();
   }
 });
 
+let lyricsEditorTarget = null;
 els.editLyrics.addEventListener("click", () => {
   if (!state.current) return;
+  lyricsEditorTarget = { name: state.current.name, saving: false };
+  els.saveLyrics.disabled = false;
   els.editorError.textContent = "";
   els.lyricsEditor.value = JSON.stringify(state.lyrics, null, 2);
   els.lyricsDialog.showModal();
 });
 els.saveLyrics.addEventListener("click", async () => {
+  const target = lyricsEditorTarget;
+  if (!target || target.saving) return;
   try {
     const nextLyrics = JSON.parse(els.lyricsEditor.value);
-    await requestJson(`/api/songs/${encodeURIComponent(state.current.name)}/lyrics`, {
+    target.saving = true;
+    els.saveLyrics.disabled = true;
+    els.editorError.textContent = "";
+    await requestJson(`/api/songs/${encodeURIComponent(target.name)}/lyrics`, {
       method: "POST",
       body: JSON.stringify(nextLyrics),
     });
-    state.lyrics = nextLyrics;
-    state.current.has_lyrics = true;
-    state.current.lyrics_type = "json";
-    renderLyrics();
-    els.lyricsDialog.close();
+    if (state.current?.name === target.name) {
+      state.lyrics = nextLyrics;
+      state.current.lyrics = nextLyrics;
+      state.current.has_lyrics = true;
+      state.current.lyrics_type = "json";
+      renderLyrics();
+    }
+    if (lyricsEditorTarget === target) els.lyricsDialog.close();
     showToast("歌词已保存");
   } catch (error) {
-    els.editorError.textContent = error.message;
+    if (lyricsEditorTarget === target) els.editorError.textContent = error.message;
+  } finally {
+    target.saving = false;
+    if (lyricsEditorTarget === target) els.saveLyrics.disabled = false;
   }
+});
+els.lyricsDialog.addEventListener("close", () => {
+  lyricsEditorTarget = null;
+  els.saveLyrics.disabled = false;
+});
+els.confirmRename?.addEventListener("click", async () => {
+  const oldName = state.renameTarget;
+  const newName = els.renameSongInput.value.trim();
+  if (!oldName || !newName) {
+    els.renameError.textContent = "请输入新歌名";
+    return;
+  }
+  els.confirmRename.disabled = true;
+  els.renameError.textContent = "";
+  try {
+    const result = await requestJson(`/api/songs/${encodeURIComponent(oldName)}/rename`, {
+      method: "POST",
+      body: JSON.stringify({ new_name: newName }),
+    });
+    state.renameTarget = null;
+    els.renameDialog.close("save");
+    window.dispatchEvent(new CustomEvent("utapractice:songrenamed", { detail: { oldName, newName: result.song_name } }));
+    await refreshSongsAfterLibraryMutation(result.song_name);
+    showToast("歌曲已重命名");
+  } catch (error) {
+    els.renameError.textContent = error.message;
+  } finally {
+    els.confirmRename.disabled = false;
+  }
+});
+els.renameDialog?.addEventListener("close", () => {
+  state.renameTarget = null;
+  els.renameError.textContent = "";
 });
 
 els.audioUploadInput.addEventListener("change", updateAudioUploadStatus);
@@ -1628,6 +1981,8 @@ els.lyricsTargetSongSelect.addEventListener("change", () => {
   updateLyricsTextStatus();
 });
 els.lyricsSongNameInput.addEventListener("input", updateLyricsTextStatus);
+els.lyricsArtistInput?.addEventListener("input", updateLyricsTextStatus);
+els.lyricsAlbumInput?.addEventListener("input", updateLyricsTextStatus);
 els.lyricsUploadInput.addEventListener("change", updateLyricsUploadStatus);
 els.lyricsUploadButton.addEventListener("click", uploadLyricsFiles);
 els.lyricsTextType.addEventListener("change", updateLyricsTextStatus);
@@ -1671,29 +2026,16 @@ els.testApiSettings.addEventListener("click", async () => {
   }
 });
 
-els.searchLyrics.addEventListener("click", () => searchLyrics());
-els.usePreview.addEventListener("click", () => usePreview().catch((error) => showToast(error.message)));
+els.searchLyrics.addEventListener("click", () => searchAll());
 els.saveWorkspace.addEventListener("click", () => saveWorkspace().catch((error) => showToast(error.message)));
 els.realignWorkspace.addEventListener("click", () => realignWorkspace().catch((error) => showToast(error.message)));
-els.generateWorkspaceRuby.addEventListener("click", () => generateWorkspaceRuby().catch((error) => {
+document.getElementById("generateWorkspaceAi")?.addEventListener("click", () => generateWorkspaceRuby().catch((error) => {
   setWorkspaceStatus(`提交失败：${error.message}`);
   showToast("提交失败");
 }));
 els.previewGenerated.addEventListener("click", () => previewGenerated().catch((error) => showToast(error.message)));
-els.publishWorkspace.addEventListener("click", () => publishWorkspace().catch((error) => showToast(error.message)));
 els.refreshJobs.addEventListener("click", () => loadJobs().catch((error) => showToast(error.message)));
-els.openSidebar.addEventListener("click", openSidebarOnMobile);
-els.closeSidebar.addEventListener("click", closeSidebar);
-els.sidebarBackdrop.addEventListener("click", closeSidebar);
-window.addEventListener("resize", () => {
-  if (!isMobileLayout()) closeSidebar();
-});
-document.addEventListener("touchstart", onSidebarSwipeStart, { passive: true });
-document.addEventListener("touchmove", onSidebarSwipeMove, { passive: false });
-document.addEventListener("touchend", onSidebarSwipeEnd, { passive: true });
 
 initAndroidBridge();
 
-Promise.all([loadSettings(), loadSongs(), loadJobs()])
-  .then(([, , jobs]) => scheduleJobPollingIfNeeded(jobs))
-  .catch((error) => showToast(error.message));
+// player-ui.js owns application startup and session restoration.

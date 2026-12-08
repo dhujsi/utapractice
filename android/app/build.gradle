@@ -10,8 +10,8 @@ android {
         applicationId "com.utapractice.app"
         minSdk 24
         targetSdk 34
-        versionCode 7
-        versionName "0.1.6"
+        versionCode 17
+        versionName "0.6.0"
     }
 
     sourceSets {
@@ -21,15 +21,16 @@ android {
     }
 }
 
-tasks.register("syncWebAppAssets", Copy) {
-    into "$buildDir/generated/webapp-assets/webapp"
-    from("../../templates") {
-        include "index.html"
-    }
-    from("../../web_static") {
-        into "web_static"
-        include "app.css", "app.js", "manifest.webmanifest"
-    }
+tasks.register("syncWebAppAssets", Exec) {
+    inputs.dir("../../templates")
+    inputs.dir("../../web_static")
+    inputs.files("../../scripts/build-android-web.cjs", "../../package-lock.json")
+    outputs.dir("$buildDir/generated/webapp-assets")
+    workingDir rootProject.projectDir.parentFile
+    commandLine "node", "scripts/build-android-web.cjs", "$buildDir/generated/webapp-assets/webapp"
 }
-
 preBuild.dependsOn("syncWebAppAssets")
+
+dependencies {
+    testImplementation "junit:junit:4.13.2"
+}

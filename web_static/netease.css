@@ -1,89 +1,48 @@
-.netease-panel .status-line[data-kind="success"],
-.netease-panel .netease-result-status[data-kind="success"] {
-  font-weight: 600;
-}
-
-.netease-panel .status-line[data-kind="error"],
-.netease-panel .netease-result-status[data-kind="error"] {
-  font-weight: 600;
-}
-
-.netease-connection {
-  margin-top: 10px;
-}
-
-.netease-connection summary {
-  cursor: pointer;
-  font-size: 0.9rem;
-}
-
-.netease-qr {
-  display: grid;
-  justify-items: center;
-  gap: 8px;
-  padding: 12px 0 4px;
-}
-
-.netease-qr img {
-  width: 180px;
-  max-width: 100%;
-  aspect-ratio: 1;
-  object-fit: contain;
-  border-radius: 12px;
-}
-
-.netease-results {
-  display: grid;
-  gap: 8px;
-  margin-top: 10px;
-  max-height: 320px;
-  overflow: auto;
-}
-
-.netease-result {
-  width: 100%;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 10px;
-  align-items: center;
-  text-align: left;
-  padding: 10px 12px;
-}
-
-.netease-result.selected {
-  outline: 2px solid currentColor;
-  outline-offset: -2px;
-}
-
-.netease-result-main {
-  min-width: 0;
-  display: grid;
-  gap: 3px;
-}
-
-.netease-result-main strong,
-.netease-result-main small {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.netease-result-main small,
-.netease-result-duration,
-.netease-empty,
-.netease-result-status {
-  font-size: 0.85rem;
-  opacity: 0.72;
-}
-
-.netease-download-options {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 8px;
-  margin-top: 10px;
-}
-
-.netease-result-status {
-  min-height: 1.25em;
-  margin: 8px 0;
+.netease-panel { padding: 4px 16px 16px; }
+.netease-panel > .button-row { margin-top: 12px; }
+.netease-panel > .button-row button { flex: 1; }
+.netease-panel .status-line[data-kind="success"] { color: var(--success); }
+.netease-panel .status-line[data-kind="error"] { color: #c62d3e; }
+.netease-qr { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 20px 0 8px; }
+.netease-qr img { display: block; width: 184px; max-width: 100%; aspect-ratio: 1; object-fit: contain; border-radius: 12px; border: 1px solid var(--line); padding: 8px; background: white; }
+.netease-noscan, .netease-connection { margin-top: 14px; border-top: 1px solid var(--line); }
+.netease-noscan > summary, .netease-connection > summary { display: flex; align-items: center; min-height: 48px; cursor: pointer; font-size: 12px; color: #747b87; list-style: none; }
+.netease-noscan > summary:after, .netease-connection > summary:after { content: ""; margin-left: auto; width: 6px; height: 6px; flex-shrink: 0; border-right: 1.5px solid #9096a0; border-bottom: 1.5px solid #9096a0; transform: rotate(45deg); }
+.netease-noscan[open] > summary:after, .netease-connection[open] > summary:after { transform: rotate(225deg); }
+.netease-noscan > .field { margin-top: 12px; }
+.netease-noscan > .button-row { margin-bottom: 18px; }
+.netease-phone-row { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.5fr); gap: 8px; }
+.netease-phone-number { grid-template-columns: 62px minmax(0,1fr); }
+.netease-phone-row button { padding-left: 6px; padding-right: 6px; font-size: 12px; }
+.netease-noscan textarea { width: 100%; min-height: 90px; font-family: ui-monospace,SFMono-Regular,Consolas,monospace; font-size: 11px; }
+.netease-results { display: flex; flex-direction: column; max-height: 330px; overflow-y: auto; overscroll-behavior: contain; }
+.netease-result { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 64px; padding: 12px 10px; border: 0; border-bottom: 1px solid var(--line); border-radius: 9px; background: transparent; text-align: left; }
+.netease-result.selected { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
+.netease-result.selected strong { color: #d92c3b; }
+.netease-result-main { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.netease-result-main strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 600; }
+.netease-result-main small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--muted); }
+.netease-result-duration { flex-shrink: 0; color: #939aa5; font-size: 11px; font-variant-numeric: tabular-nums; }
+.netease-empty { padding: 18px 12px; background: #f7f8fa; border-radius: 10px; color: #989ea8; text-align: center; font-size: 12px; line-height: 1.8; }
+.netease-download-options { display: grid; grid-template-columns: minmax(0,1fr); gap: 8px; margin-top: 20px; padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: #fafbfc; }
+.netease-download-options .field { margin: 0; }
+.netease-download-options .check-row { font-size: 12px; }
+.netease-download-options > button { font-size: 13px; }
+.netease-playlist-fold { margin-top: 16px; }
+.netease-playlist-form { display: flex; flex-direction: column; gap: 12px; padding: 16px; }
+.netease-playlist-form .field { margin: 0; }
+.netease-playlist-form .button-row { display: flex; gap: 8px; }
+.netease-playlist-form .button-row button { flex: 1; padding-left: 8px; padding-right: 8px; font-size: 12px; }
+.netease-playlist-form .meta-line { font-size: 11px; }
+.netease-playlist-form .status-line { margin: 0; }
+.netease-playlist-tracks, .netease-playlist-results { display: flex; flex-direction: column; max-height: 240px; overflow-y: auto; overscroll-behavior: contain; font-size: 12px; }
+.netease-playlist-tracks > div, .netease-playlist-results > div { padding: 10px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.netease-playlist-form progress { display: block; width: 100%; height: 6px; margin: 6px 0 12px; border: 0; border-radius: 6px; overflow: hidden; accent-color: var(--accent); }
+.netease-playlist-form progress::-webkit-progress-bar { background: #e7e9ef; border-radius: 6px; }
+.netease-playlist-form progress::-webkit-progress-value { background: var(--accent); border-radius: 6px; }
+.netease-playlist-form progress::-moz-progress-bar { background: var(--accent); border-radius: 6px; }
+@media (min-width: 700px) {
+  .netease-download-options { grid-template-columns: minmax(140px,1fr) minmax(140px,1fr); align-items: end; gap: 12px 20px; }
+  .netease-download-options > button { grid-column: 1 / -1; }
+  .netease-download-options .check-row { min-height: 46px; }
 }

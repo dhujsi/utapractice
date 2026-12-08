@@ -1,9 +1,9 @@
 {
-  "name": "练歌房",
+  "name": "UtaPractice 练歌房",
   "short_name": "练歌房",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#f7f8fb",
-  "theme_color": "#f7f8fb",
-  "icons": []
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "icons": [{ "src": "/web_static/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
 }

@@ -1,0 +1,48 @@
+name: Verify application
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: pip install -r requirements.txt
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+      - run: python -m unittest discover -s tests -p 'test_*.py'
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:browser
+        env:
+          UTA_PYTHON: python
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: sdkmanager 'platforms;android-35' 'build-tools;34.0.0'
+      - run: ./android/gradlew -p android testDebugUnitTest assembleDebug --console=plain
+      - run: ./android/gradlew -p tests/android-fixtures assembleDebug --console=plain

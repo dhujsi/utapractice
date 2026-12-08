@@ -10,6 +10,8 @@ data/
 static/
 generated/
 dist/*.apk
+.build/
+.mindfs/
 android/.gradle/
 android/**/build/
 
@@ -19,3 +21,16 @@ android/**/build/
 # Environment variables
 .env
 settings.local.json
+
+# Frontend development and local QA
+node_modules/
+.planning/
+.playwright-cli/
+output/playwright/
+
+# Generated device QA artifacts
+dist/qa-mi6-*/
+dist/qa-player-*/
+dist/*-screenshots.zip
+tests/android-fixtures/.gradle/
+tests/android-fixtures/build/

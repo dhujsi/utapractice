@@ -6,6 +6,7 @@ import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.ApplicationInfo;
 import android.database.Cursor;
 import android.graphics.Color;
 import android.media.AudioAttributes;
@@ -18,6 +19,8 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
 import android.provider.OpenableColumns;
+import android.text.Html;
+import android.text.TextUtils;
 import android.util.Base64;
 import android.view.View;
 import android.view.Window;
@@ -50,11 +53,13 @@ import java.net.URL;
 import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.UUID;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
@@ -71,6 +76,7 @@ public class MainActivity extends Activity {
     private static final String PREFS_NAME = "utapractice_apk";
     private static final String KEY_SERVER_URL = "server_url";
     private static final String KEY_LAST_SYNC = "last_sync";
+    private static final String KEY_NETEASE_BRIDGE_URL = "netease_bridge_url";
     private static final int REQUEST_IMPORT_AUDIO = 4101;
     private static final int REQUEST_IMPORT_LYRICS = 4102;
     private static final int SEARCH_TIMEOUT_MS = 6000;
@@ -85,7 +91,9 @@ public class MainActivity extends Activity {
     private PowerManager.WakeLock loopWakeLock;
     private boolean loopKeepAliveEnabled = false;
     private String pendingImportSongName = "";
+    private String pendingImportArtist = "";
     private String pendingImportKind = "";
+    private final Map<String, Boolean> activeAudioFetches = new LinkedHashMap<>();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final AudioManager.OnAudioFocusChangeListener audioFocusChangeListener = focusChange -> {};
     private final Runnable loopKeepAliveTick = new Runnable() {
@@ -101,6 +109,11 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (savedInstanceState != null) {
+            pendingImportKind = savedInstanceState.getString("pending_import_kind", "");
+            pendingImportSongName = savedInstanceState.getString("pending_import_song_name", "");
+            pendingImportArtist = savedInstanceState.getString("pending_import_artist", "");
+        }
         prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
         PowerManager powerManager = (PowerManager) getSystemService(Context.POWER_SERVICE);
@@ -110,6 +123,9 @@ public class MainActivity extends Activity {
         }
 
         webView = new WebView(this);
+        if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+            WebView.setWebContentsDebuggingEnabled(true);
+        }
         setContentView(webView);
         configureSystemBars();
 
@@ -130,6 +146,14 @@ public class MainActivity extends Activity {
         }
         startLocalAudioServer();
         webView.loadUrl(APP_ORIGIN + "/");
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        outState.putString("pending_import_kind", pendingImportKind);
+        outState.putString("pending_import_song_name", pendingImportSongName);
+        outState.putString("pending_import_artist", pendingImportArtist);
+        super.onSaveInstanceState(outState);
     }
 
     @Override
@@ -194,18 +218,37 @@ public class MainActivity extends Activity {
     }
 
     private void configureSystemBars() {
+        configureSystemBars(false);
+    }
+
+    private void configureSystemBars(boolean playerOpen) {
+        configureSystemBars(playerOpen ? "practice" : "home", false);
+    }
+
+    private void configureSystemBars(String page, boolean dimmed) {
+        boolean playerOpen = "practice".equals(page);
+        boolean mineOpen = "mine".equals(page);
+        boolean playlistOpen = "library".equals(page) || "catalog".equals(page);
+        boolean playlistCollapsed = "playlist-collapsed".equals(page);
+        boolean darkStatus = playerOpen || mineOpen || playlistOpen;
+        int statusColor = Color.parseColor(playerOpen ? "#5a5353" : mineOpen ? "#501515" : playlistOpen ? "#586a58" : playlistCollapsed ? "#f7f9fc" : "home".equals(page) ? "#f4c57f" : "#f4f7fa");
+        int navigationColor = Color.parseColor(playerOpen ? "#2b2828" : playlistOpen || playlistCollapsed ? "#f7f9fc" : "#f4f7fa");
+        if (dimmed) {
+            statusColor = Color.rgb(Math.round(Color.red(statusColor) * .56f), Math.round(Color.green(statusColor) * .56f), Math.round(Color.blue(statusColor) * .56f));
+        }
         Window window = getWindow();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-            window.setStatusBarColor(Color.parseColor("#f7f8fb"));
-            window.setNavigationBarColor(Color.parseColor("#f7f8fb"));
+            window.setStatusBarColor(statusColor);
+            window.setNavigationBarColor(navigationColor);
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             window.setDecorFitsSystemWindows(true);
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            int flags = window.getDecorView().getSystemUiVisibility() | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            int flags = window.getDecorView().getSystemUiVisibility();
+            flags = darkStatus ? flags & ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR : flags | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                flags = playerOpen ? flags & ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR : flags | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
             }
             window.getDecorView().setSystemUiVisibility(flags);
         }
@@ -240,6 +283,20 @@ public class MainActivity extends Activity {
         Uri uri = request.getUrl();
         String method = request.getMethod() == null ? "GET" : request.getMethod().toUpperCase();
         String pathAndQuery = uri.getEncodedPath() + (uri.getEncodedQuery() == null ? "" : "?" + uri.getEncodedQuery());
+        String path = uri.getPath();
+        if (path != null && path.startsWith("/api/netease/")) {
+            // WebView 直连只可能无请求体地兜底处理 GET；APK 页面中的 POST/DELETE
+            // 由 AndroidBridge.apiRequest(method, path, body) 转发，不能伪装成 GET。
+            if (!"GET".equals(method)) {
+                return jsonResponse(405, "{\"error\":\"请通过 Android Bridge 提交网易云写请求\"}");
+            }
+            try {
+                String neteaseBody = neteaseBridgeFetch(method, pathAndQuery, null);
+                return bytesResponse("application/json; charset=utf-8", neteaseBody.getBytes(StandardCharsets.UTF_8));
+            } catch (Exception error) {
+                return jsonResponse(502, errorJson(error.getMessage()).toString());
+            }
+        }
         if (!"GET".equals(method)) {
             return jsonResponse(405, "{\"error\":\"APK 本地写入请通过 Android Bridge 提交\"}");
         }
@@ -363,9 +420,38 @@ public class MainActivity extends Activity {
 
     private class AndroidBridge {
         @JavascriptInterface
+        public void setPlayerAppearance(boolean playerOpen) {
+            runOnUiThread(() -> configureSystemBars(playerOpen));
+        }
+
+        @JavascriptInterface
+        public void setPageAppearance(String page, boolean dimmed) {
+            runOnUiThread(() -> configureSystemBars(page, dimmed));
+        }
+
+        @JavascriptInterface
+        public void shareTrack(String text) {
+            if (text == null || text.trim().isEmpty() || text.length() > 2000) return;
+            runOnUiThread(() -> {
+                Intent send = new Intent(Intent.ACTION_SEND);
+                send.setType("text/plain");
+                send.putExtra(Intent.EXTRA_TEXT, text);
+                try {
+                    startActivity(Intent.createChooser(send, "分享歌曲信息"));
+                } catch (android.content.ActivityNotFoundException error) {
+                    android.widget.Toast.makeText(MainActivity.this, "没有可用的分享应用", android.widget.Toast.LENGTH_SHORT).show();
+                }
+            });
+        }
+
+        @JavascriptInterface
         public String apiRequest(String method, String path, String body) {
             try {
                 String apiPath = apiPath(path);
+                if (apiPath.startsWith("/api/netease/")) {
+                    // 网易云桥接：由 Java 侧转发，绕开 WebView 的 CORS / 明文端口限制
+                    return neteaseBridgeFetch(method, apiPath + queryStringOf(path), body);
+                }
                 if (isLocalPostPath(apiPath) || isLocalDeletePath(apiPath)) {
                     JSONObject result = handleLocalPost(method, apiPath, body);
                     return result.toString();
@@ -387,14 +473,79 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public String getNeteaseBridgeUrl() {
+            return neteaseBridgeUrl();
+        }
+
+        @JavascriptInterface
+        public void setNeteaseBridgeUrl(String value) {
+            prefs.edit().putString(KEY_NETEASE_BRIDGE_URL, cleanUrl(value)).apply();
+        }
+
+        @JavascriptInterface
         public String audioUrl(String songName, String keyText) {
             try {
                 String name = cleanSongName(songName);
                 if (name.isEmpty() || !audioFile(name).exists()) return "";
+                JSONObject detail = readLocalSong(name);
+                if (detail.optBoolean("remote_has_audio", false)) {
+                    String syncedVersion = detail.optString("audio_synced_version", "");
+                    String remoteVersion = detail.optString("audio_version", "");
+                    int requestedKey = Integer.parseInt(keyText == null ? "0" : keyText.trim());
+                    if (!syncedVersion.isEmpty() && !syncedVersion.equals(remoteVersion)) return "";
+                    if (!syncedVersion.isEmpty() && detail.optInt("audio_synced_key", 0) != requestedKey) return "";
+                }
                 return localAudioUrl(name);
             } catch (Exception error) {
                 return "";
             }
+        }
+
+        @JavascriptInterface
+        public void ensureAudio(String songName, String keyText) {
+            final String name = cleanSongName(songName);
+            final int key;
+            try {
+                key = Integer.parseInt(keyText == null ? "0" : keyText.trim());
+            } catch (NumberFormatException error) {
+                emitAudio("failed", name, "调号无效");
+                return;
+            }
+            if (name.isEmpty()) {
+                emitAudio("failed", name, "歌曲名不能为空");
+                return;
+            }
+            synchronized (activeAudioFetches) {
+                if (activeAudioFetches.containsKey(name)) return;
+                activeAudioFetches.put(name, true);
+            }
+            emitAudio("running", name, "正在按需下载音频…");
+            new Thread(() -> {
+                try {
+                    JSONObject detail = readLocalSong(name);
+                    if (!detail.optBoolean("remote_has_audio", false)) throw new IOException("远端没有这首歌的音频");
+                    if (!detail.optBoolean("remote_audio_playable", true)) {
+                        throw new IOException(detail.optString("remote_audio_error", "远端音频格式不支持"));
+                    }
+                    String baseUrl = serverUrl();
+                    if (baseUrl.isEmpty()) throw new IOException("请先填写同步服务器地址");
+                    String encodedName = URLEncoder.encode(name, "UTF-8").replace("+", "%20");
+                    HttpResult audio = httpGet(baseUrl + "/api/songs/" + encodedName + "/audio?key=" + key);
+                    writeFile(audioFile(name), audio.bytes);
+                    markLocalAudioPlayable(detail, audio);
+                    detail.put("audio_synced_version", detail.optString("audio_version", ""));
+                    detail.put("audio_synced_key", key);
+                    detail.put("remote_has_audio", true);
+                    upsertLocalSong(detail);
+                    emitAudio("done", name, "音频已下载，可以播放");
+                } catch (Exception error) {
+                    emitAudio("failed", name, "音频下载失败：" + error.getMessage());
+                } finally {
+                    synchronized (activeAudioFetches) {
+                        activeAudioFetches.remove(name);
+                    }
+                }
+            }).start();
         }
 
         @JavascriptInterface
@@ -409,23 +560,37 @@ public class MainActivity extends Activity {
                     String baseUrl = serverUrl();
                     if (baseUrl.isEmpty()) throw new IOException("请先填写同步服务器地址");
                     emit("sync", "running", 0, "正在读取远端歌库");
-                    byte[] listBytes = httpGetBytes(baseUrl + "/api/songs");
-                    writeFile(songsListFile(), listBytes);
-                    JSONArray songs = new JSONArray(new String(listBytes, StandardCharsets.UTF_8));
+                    byte[] manifestBytes = httpGetBytes(baseUrl + "/api/sync/manifest");
+                    JSONObject manifest = new JSONObject(new String(manifestBytes, StandardCharsets.UTF_8));
+                    JSONArray songs = manifest.optJSONArray("songs");
+                    if (songs == null) songs = new JSONArray();
                     int failed = 0;
                     List<String> failedNames = new ArrayList<>();
+                    JSONArray localSongs = localSongsListJson();
+                    ExecutorService executor = Executors.newFixedThreadPool(Math.min(3, Math.max(1, songs.length())));
+                    List<Future<String>> futures = new ArrayList<>();
                     for (int index = 0; index < songs.length(); index++) {
                         JSONObject summary = songs.optJSONObject(index);
                         if (summary == null) continue;
                         String name = summary.optString("name", "");
                         if (name.isEmpty()) continue;
-                        int progress = Math.round(index * 100f / Math.max(songs.length(), 1));
-                        emit("sync", "running", progress, "同步 " + (index + 1) + "/" + songs.length() + "：" + name);
+                        JSONObject localSummary = findLocalSongSummary(localSongs, name);
+                        futures.add(executor.submit(() -> {
+                            syncSong(baseUrl, summary, localSummary);
+                            return name;
+                        }));
+                    }
+                    executor.shutdown();
+                    int completed = 0;
+                    for (Future<String> future : futures) {
                         try {
-                            syncSong(baseUrl, name);
+                            String name = future.get();
+                            completed += 1;
+                            emit("sync", "running", Math.round(completed * 100f / Math.max(futures.size(), 1)), "同步 " + completed + "/" + futures.size() + "：" + name);
                         } catch (Exception error) {
                             failed += 1;
-                            failedNames.add(name + "：" + error.getMessage());
+                            Throwable cause = error.getCause() == null ? error : error.getCause();
+                            failedNames.add("同步失败：" + (cause.getMessage() == null ? "未知错误" : cause.getMessage()));
                         }
                     }
                     prefs.edit().putString(KEY_LAST_SYNC, String.valueOf(System.currentTimeMillis())).apply();
@@ -441,12 +606,17 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void chooseAudioForSong(String songName) {
-            openImportPicker("audio", cleanSongName(songName), REQUEST_IMPORT_AUDIO, "audio/*");
+            openImportPicker("audio", cleanSongName(songName), "", REQUEST_IMPORT_AUDIO, "audio/*");
         }
 
         @JavascriptInterface
         public void chooseLyricsForSong(String songName) {
-            openImportPicker("lyrics", cleanSongName(songName), REQUEST_IMPORT_LYRICS, "*/*");
+            chooseLyricsForSong(songName, "");
+        }
+
+        @JavascriptInterface
+        public void chooseLyricsForSong(String songName, String artist) {
+            openImportPicker("lyrics", cleanSongName(songName), artist, REQUEST_IMPORT_LYRICS, "*/*");
         }
     }
 
@@ -485,6 +655,10 @@ public class MainActivity extends Activity {
             String name = Uri.decode(path.substring(songPrefix.length(), path.length() - "/lyrics".length()));
             return handleLyricsPost(name, new JSONArray(emptyJsonArray(body)));
         }
+        if (path.startsWith(songPrefix) && path.endsWith("/rename")) {
+            String name = Uri.decode(path.substring(songPrefix.length(), path.length() - "/rename".length()));
+            return handleRenamePost(name, new JSONObject(emptyJsonObject(body)));
+        }
         if (path.startsWith(songPrefix) && path.endsWith("/delete")) {
             String name = Uri.decode(path.substring(songPrefix.length(), path.length() - "/delete".length()));
             return handleDeletePost(name);
@@ -511,17 +685,25 @@ public class MainActivity extends Activity {
             String jobId = Uri.decode(path.substring("/api/convert-jobs/".length(), path.length() - "/stop".length()));
             return handleConvertJobStop(jobId);
         }
+        if (path.startsWith("/api/convert-jobs/") && path.endsWith("/retry")) {
+            String jobId = Uri.decode(path.substring("/api/convert-jobs/".length(), path.length() - "/retry".length()));
+            return handleConvertJobRetry(jobId);
+        }
         if (path.startsWith("/api/lyrics-align/")) {
             String name = Uri.decode(path.substring("/api/lyrics-align/".length()));
             return handleWorkspaceAlignPost(name);
         }
+        if (path.startsWith("/api/lyrics-workspace/") && path.endsWith("/from-song")) {
+            String name = Uri.decode(path.substring("/api/lyrics-workspace/".length(), path.length() - "/from-song".length()));
+            return handleWorkspaceFromSongPost(name, new JSONObject(emptyJsonObject(body)));
+        }
+        if (path.startsWith("/api/lyrics-workspace/") && path.endsWith("/apply-local")) {
+            String name = Uri.decode(path.substring("/api/lyrics-workspace/".length(), path.length() - "/apply-local".length()));
+            return handleWorkspaceApplyLocalPost(name, new JSONObject(emptyJsonObject(body)));
+        }
         if (path.startsWith("/api/lyrics-workspace/") && path.endsWith("/use-preview")) {
             String name = Uri.decode(path.substring("/api/lyrics-workspace/".length(), path.length() - "/use-preview".length()));
             return handleWorkspaceUsePreviewPost(name, new JSONObject(emptyJsonObject(body)));
-        }
-        if (path.startsWith("/api/lyrics-workspace/") && path.endsWith("/publish")) {
-            String name = Uri.decode(path.substring("/api/lyrics-workspace/".length(), path.length() - "/publish".length()));
-            return handleWorkspacePublishPost(name);
         }
         if (path.startsWith("/api/lyrics-workspace/")) {
             String name = Uri.decode(path.substring("/api/lyrics-workspace/".length()));
@@ -542,16 +724,19 @@ public class MainActivity extends Activity {
                 || path.startsWith("/api/lyrics-workspace/")
                 || path.startsWith("/api/lyrics-align/")
                 || path.startsWith("/api/convert-jobs/") && path.endsWith("/stop")
+                || path.startsWith("/api/convert-jobs/") && path.endsWith("/retry")
                 || path.startsWith(songPrefix) && (
                     path.endsWith("/meta")
                         || path.endsWith("/lyrics")
+                        || path.endsWith("/rename")
                         || path.endsWith("/delete")
                 )
         );
     }
 
     private boolean isLocalDeletePath(String path) {
-        return path != null && path.startsWith("/api/convert-jobs/") && !path.endsWith("/stop");
+        return path != null && path.startsWith("/api/convert-jobs/")
+            && !path.endsWith("/stop") && !path.endsWith("/retry");
     }
 
     private String proxyJsonRequest(String method, String path, String body) throws IOException {
@@ -1048,35 +1233,196 @@ public class MainActivity extends Activity {
         return workspace;
     }
 
-    private JSONObject handleWorkspacePublishPost(String name) throws Exception {
-        JSONObject workspace = readJsonObject(workspaceFile(name));
-        if (workspace.length() == 0) throw new IOException("Lyrics workspace not found");
-        JSONArray lyrics = workspace.optJSONArray("generated_lyrics");
-        if (lyrics == null || lyrics.length() == 0) throw new IOException("No generated lyrics to publish");
+    private JSONObject handleWorkspaceFromSongPost(String rawName, JSONObject payload) throws Exception {
+        String songName = cleanSongName(rawName);
+        JSONObject detail = readLocalSong(songName);
+        JSONArray lyrics = detail.optJSONArray("lyrics");
+        if (lyrics == null || lyrics.length() == 0) throw new IOException("这首歌还没有歌词，无法生成注音草稿");
+        List<String> originals = new ArrayList<>();
+        List<String> translations = new ArrayList<>();
+        List<String> readings = new ArrayList<>();
+        for (int index = 0; index < lyrics.length(); index++) {
+            JSONObject line = lyrics.optJSONObject(index);
+            if (line == null) continue;
+            double timestamp = line.optDouble("time", 0);
+            if (!Double.isFinite(timestamp) || timestamp < 0) throw new IOException("歌词时间戳必须是非负有限数字");
+            long milliseconds = Math.round(timestamp * 1000);
+            String stamp = String.format(Locale.ROOT, "[%02d:%02d.%03d]", milliseconds / 60000, milliseconds / 1000 % 60, milliseconds % 1000);
+            String original = line.optString("original_html", "")
+                .replaceAll("(?is)<\\s*(?:rt|rp)\\b[^>]*>.*?<\\s*/\\s*(?:rt|rp)\\s*>", "")
+                .replaceAll("<[^>]+>", "");
+            original = decodeLyricEntities(original).trim();
+            String translation = line.optString("translation", "").trim();
+            String roman = line.optString("roman", "").trim();
+            if (roman.isEmpty()) roman = line.optString("roman_or_pronunciation", "").trim();
+            if (!original.isEmpty()) originals.add(stamp + original);
+            if (!translation.isEmpty()) translations.add(stamp + translation);
+            if (!roman.isEmpty()) readings.add(stamp + roman);
+        }
+        String originalLrc = TextUtils.join("\n", originals);
+        String translationLrc = TextUtils.join("\n", translations);
+        String romanLrc = TextUtils.join("\n", readings);
+        if (!payload.optString("original_lrc", "").trim().isEmpty()) {
+            originalLrc = payload.getString("original_lrc");
+            translationLrc = payload.optString("translation_lrc", "");
+            romanLrc = payload.optString("roman_lrc", "");
+        } else {
+            if (!payload.optString("translation_lrc", "").trim().isEmpty()) translationLrc = payload.getString("translation_lrc");
+            if (!payload.optString("roman_lrc", "").trim().isEmpty()) romanLrc = payload.getString("roman_lrc");
+        }
+        JSONObject source = detail.optJSONObject("source") == null ? new JSONObject() : new JSONObject(detail.getJSONObject("source").toString());
+        source.put("album", detail.optString("album", ""));
+        JSONObject workspace = new JSONObject();
+        workspace.put("song_name", songName);
+        workspace.put("artist", detail.optString("artist", ""));
+        workspace.put("source", source);
+        workspace.put("original_lrc", originalLrc);
+        workspace.put("translation_lrc", translationLrc);
+        workspace.put("roman_lrc", romanLrc);
+        workspace.put("line_rows", alignLrcSources(originalLrc, translationLrc, romanLrc));
+        workspace.put("generated_lyrics", new JSONArray());
+        workspace.put("status", "draft");
+        workspace.put("updated_at", nowText());
+        writeJsonObject(workspaceFile(songName), workspace);
+        return workspace;
+    }
 
-        JSONObject detail = readLocalSong(cleanSongName(name));
-        detail.put("lyrics", lyrics);
+    private String decodeLyricEntities(String value) {
+        // Decode one entity at a time: Html.fromHtml on the whole lyric would
+        // collapse meaningful internal spaces while creating a source draft.
+        Matcher entities = Pattern.compile("&(?:#[0-9]+|#[xX][0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]+);").matcher(value);
+        StringBuffer result = new StringBuffer();
+        while (entities.find()) {
+            String decoded = Html.fromHtml(entities.group(), Html.FROM_HTML_MODE_LEGACY).toString();
+            entities.appendReplacement(result, Matcher.quoteReplacement(decoded));
+        }
+        entities.appendTail(result);
+        return result.toString();
+    }
+
+    private JSONObject handleWorkspaceApplyLocalPost(String rawName, JSONObject payload) throws Exception {
+        String songName = cleanSongName(rawName);
+        JSONObject workspace = readJsonObject(workspaceFile(songName));
+        if (workspace.length() == 0) throw new IOException("Lyrics workspace not found");
+        for (String field : new String[] {"original_lrc", "translation_lrc", "roman_lrc"}) {
+            if (!(payload.opt(field) instanceof String) || !payload.getString(field).equals(workspace.optString(field, ""))) {
+                throw new IOException("歌词草稿已变化，请重新预览本地注音后再保存");
+            }
+        }
+        JSONArray rows = workspace.optJSONArray("line_rows");
+        JSONArray items = payload.optJSONArray("lyrics");
+        if (rows == null || rows.length() == 0) throw new IOException("草稿中没有已对齐的歌词");
+        if (items == null || items.length() != rows.length()) throw new IOException("本地注音的行数必须与草稿一致");
+        JSONArray generated = new JSONArray();
+        for (int index = 0; index < rows.length(); index++) {
+            JSONObject source = rows.optJSONObject(index);
+            JSONObject item = items.optJSONObject(index);
+            String label = "第 " + (index + 1) + " 行";
+            if (source == null || item == null) throw new IOException(label + "歌词必须是对象");
+            Object timestamp = item.opt("time");
+            if (!(timestamp instanceof Number) || !Double.isFinite(((Number) timestamp).doubleValue())
+                    || ((Number) timestamp).doubleValue() < 0
+                    || ((Number) timestamp).doubleValue() != source.optDouble("time", Double.NaN)) {
+                throw new IOException(label + "的时间戳与草稿不一致");
+            }
+            if (!(item.opt("original_html") instanceof String)) throw new IOException(label + " original_html 必须是字符串");
+            String originalHtml = item.getString("original_html");
+            if (!localRubyBaseText(originalHtml).equals(source.optString("original", ""))) {
+                throw new IOException(label + "的原文被改写，请重新预览");
+            }
+            JSONObject line = new JSONObject();
+            line.put("time", source.get("time"));
+            line.put("original_html", originalHtml);
+            line.put("translation", source.optString("translation", ""));
+            line.put("roman", source.optString("roman", ""));
+            generated.put(line);
+        }
+        boolean existingSong = songJsonFile(songName).exists();
+        JSONObject detail = readLocalSong(songName);
+        if (!existingSong) {
+            detail.put("title", workspace.optString("song_name", songName));
+            String artist = workspace.optString("artist", "").trim();
+            detail.put("artists", artist.isEmpty() ? new JSONArray() : new JSONArray().put(artist));
+            detail.put("artist", artist);
+            detail.put("source", workspace.optJSONObject("source") == null ? new JSONObject() : workspace.getJSONObject("source"));
+        }
+        detail.put("lyrics", generated);
         detail.put("has_lyrics", true);
         detail.put("lyrics_type", "json");
-        upsertLocalSong(detail);
-
-        workspace.put("status", "published");
+        workspace.put("song_name", songName);
+        workspace.put("generated_lyrics", generated);
+        workspace.put("status", "generated");
+        workspace.put("generation_method", "local");
+        workspace.put("errors", new JSONArray());
         workspace.put("updated_at", nowText());
-        writeJsonObject(workspaceFile(name), workspace);
-
-        JSONObject result = new JSONObject();
+        upsertLocalSong(detail);
+        writeJsonObject(workspaceFile(songName), workspace);
+        JSONObject result = new JSONObject(workspace.toString());
         result.put("ok", true);
-        result.put("song_name", cleanSongName(name));
-        result.put("published_count", lyrics.length());
-        result.put("lyrics_count", lyrics.length());
+        result.put("method", "local");
         return result;
+    }
+
+    // Keep this grammar identical to web_app.local_ruby_base_text: validation
+    // must not trim, normalize, or silently sanitize the converter's output.
+    private static String localRubyBaseText(String value) throws IOException {
+        List<String> stack = new ArrayList<>();
+        StringBuilder base = new StringBuilder();
+        Matcher tokens = Pattern.compile("<[^>]*>|&[^;\\s<&]*;|[^<&]+|[<&]").matcher(value);
+        while (tokens.find()) {
+            String token = tokens.group();
+            if (token.startsWith("<")) {
+                Matcher tag = Pattern.compile("<(/?)(ruby|rt|rp)>").matcher(token);
+                if (!tag.matches()) throw new IOException("本地注音仅允许无属性的 ruby、rt、rp 标签");
+                String name = tag.group(2);
+                if (!tag.group(1).isEmpty()) {
+                    if (stack.isEmpty() || !stack.remove(stack.size() - 1).equals(name)) {
+                        throw new IOException("注音标签未正确闭合");
+                    }
+                } else {
+                    if (("ruby".equals(name) && !stack.isEmpty())
+                            || (!"ruby".equals(name) && (stack.size() != 1 || !"ruby".equals(stack.get(0))))) {
+                        throw new IOException("注音标签不能嵌套或脱离 ruby");
+                    }
+                    stack.add(name);
+                }
+                continue;
+            }
+            if (token.startsWith("&")) {
+                if (token.length() < 3 || !token.endsWith(";")) throw new IOException("歌词中的 & 必须正确转义");
+                String entity = token.substring(1, token.length() - 1);
+                switch (entity) {
+                    case "amp": token = "&"; break;
+                    case "lt": token = "<"; break;
+                    case "gt": token = ">"; break;
+                    case "quot": token = "\""; break;
+                    case "apos": token = "'"; break;
+                    default:
+                        if (!entity.matches("#(?:[0-9]+|x[0-9a-fA-F]+)")) throw new IOException("歌词中的 & 必须正确转义");
+                        int codepoint;
+                        try {
+                            codepoint = entity.startsWith("#x") ? Integer.parseInt(entity.substring(2), 16) : Integer.parseInt(entity.substring(1));
+                        } catch (NumberFormatException error) {
+                            throw new IOException("无效的 HTML 字符实体");
+                        }
+                        if (codepoint <= 0 || codepoint > 0x10ffff || (codepoint >= 0xd800 && codepoint <= 0xdfff)
+                                || (codepoint >= 0x80 && codepoint <= 0x9f)) {
+                            throw new IOException("无效的 HTML 字符实体");
+                        }
+                        token = new String(Character.toChars(codepoint));
+                }
+            }
+            if (stack.isEmpty() || "ruby".equals(stack.get(stack.size() - 1))) base.append(token);
+        }
+        if (!stack.isEmpty()) throw new IOException("注音标签未闭合");
+        return base.toString();
     }
 
     private JSONObject handleConvertJobPost(JSONObject payload) throws Exception {
         String songName = cleanSongName(payload.optString("song_name", ""));
-        String type = payload.optString("type", payload.optString("job_type", "convert_lyrics"));
+        String type = payload.optString("type", payload.optString("job_type", "generate_ruby_from_rows"));
         if (songName.isEmpty()) throw new IOException("Song name is required");
-        if (!"generate_ruby_from_rows".equals(type)) throw new IOException("APK 本地模式只支持工作源 ruby 生成");
+        if (!"generate_ruby_from_rows".equals(type)) throw new IOException("旧歌词生成流程已停用");
         if (!workspaceFile(songName).exists()) throw new IOException("Lyrics workspace not found");
         if (readLocalSettings().optString("api_key", "").trim().isEmpty()) throw new IOException("API key is not configured");
 
@@ -1106,6 +1452,35 @@ public class MainActivity extends Activity {
         job.put("message", "任务已停止");
         job.put("updated_at", nowText());
         saveJob(job);
+        return publicJob(job);
+    }
+
+    private JSONObject handleConvertJobRetry(String jobId) throws Exception {
+        JSONObject job = readJobsJson().optJSONObject(jobId);
+        if (job == null) throw new IOException("Job not found");
+        if (!"failed".equals(job.optString("status", "")) && !"stopped".equals(job.optString("status", ""))) {
+            throw new IOException("Only failed or stopped jobs can be retried");
+        }
+        if (job.optJSONObject("payload") == null) throw new IOException("Job payload is missing, cannot retry");
+        if (!"generate_ruby_from_rows".equals(job.optString("type", ""))) {
+            throw new IOException("该历史任务使用的旧生成流程已停用，请重新生成");
+        }
+        String songName = cleanSongName(job.optString("song_name", ""));
+        if (songName.isEmpty()) throw new IOException("Song name is required");
+        if (!workspaceFile(songName).exists()) throw new IOException("Lyrics workspace not found");
+        if (readLocalSettings().optString("api_key", "").trim().isEmpty()) throw new IOException("API key is not configured");
+        job.put("status", "queued");
+        job.put("progress", 0);
+        job.remove("error");
+        job.remove("result");
+        job.remove("finished_at");
+        job.put("stop_requested", false);
+        String message = "任务已重新加入后台队列（重试）";
+        job.put("message", message);
+        job.put("steps", new JSONArray().put(step(message)));
+        job.put("updated_at", nowText());
+        saveJob(job);
+        startLocalRubyJob(jobId, songName);
         return publicJob(job);
     }
 
@@ -1173,6 +1548,13 @@ public class MainActivity extends Activity {
         workspace.put("errors", new JSONArray());
         workspace.put("updated_at", nowText());
         writeJsonObject(workspaceFile(songName), workspace);
+
+        // 生成结果就是正式歌库数据；workspace 只保留任务状态和可回看结果。
+        JSONObject detail = readLocalSong(cleanSongName(songName));
+        detail.put("lyrics", generated);
+        detail.put("has_lyrics", true);
+        detail.put("lyrics_type", "json");
+        upsertLocalSong(detail);
     }
 
     private JSONArray generateRubyChunk(JSONObject settings, JSONObject workspace, JSONArray rows, int chunkNumber, int totalChunks) throws Exception {
@@ -1235,6 +1617,7 @@ public class MainActivity extends Activity {
             if (originalHtml.trim().isEmpty()) originalHtml = source.optString("original", "");
             line.put("original_html", originalHtml);
             line.put("translation", item == null ? source.optString("translation", "") : item.optString("translation", source.optString("translation", "")));
+            line.put("roman", source.optString("roman", ""));
             normalized.put(line);
         }
         return normalized;
@@ -1281,36 +1664,135 @@ public class MainActivity extends Activity {
         if (!"lrc".equals(lyricsType) && !"json".equals(lyricsType)) throw new IOException("Lyrics type must be lrc or json");
 
         JSONObject detail = readLocalSong(songName);
-        if (targetSong.length() > 0 && !detail.optBoolean("has_audio", false)) {
-            throw new IOException("Target song has no audio");
+        if (targetSong.length() > 0 && !detail.optBoolean("has_audio", false) && !detail.optBoolean("remote_has_audio", false)) {
+            throw new IOException("这首歌尚未添加音频");
         }
         if (detail.optBoolean("has_lyrics", false)) {
-            throw new IOException("Target song already has lyrics");
+            throw new IOException("这首歌已有歌词，可从歌曲菜单编辑");
         }
 
-        JSONArray lyrics = "json".equals(lyricsType) ? new JSONArray(lyricsText) : parseLrc(lyricsText);
+        JSONObject importedDocument = null;
+        JSONArray lyrics;
+        if ("json".equals(lyricsType)) {
+            if (lyricsText.startsWith("[")) {
+                lyrics = new JSONArray(lyricsText);
+            } else {
+                importedDocument = new JSONObject(lyricsText);
+                lyrics = importedDocument.optJSONArray("lyrics");
+                if (lyrics == null) throw new IOException("JSON lyrics document must contain a lyrics array");
+            }
+            applyImportedMetadata(detail, importedDocument, "");
+        } else {
+            lyrics = parseLrc(lyricsText);
+        }
         if (!"json".equals(lyricsType) && lyrics.length() == 0) {
             throw new IOException("LRC lyrics must include timestamped lines");
         }
+        if (payload.has("title") || (targetSong.isEmpty() && importedDocument == null)) {
+            detail.put("title", payload.optString("title", songName));
+        }
+        applyExplicitMetadata(detail, payload.optString("artist", ""), payload.optString("album", ""), payload.optJSONObject("source"));
         detail.put("lyrics", lyrics);
         detail.put("has_lyrics", true);
-        detail.put("lyrics_type", lyricsType);
+        detail.put("lyrics_type", "json");
         upsertLocalSong(detail);
 
         JSONObject result = new JSONObject();
         result.put("ok", true);
         result.put("song_name", songName);
-        result.put("saved", songName + "." + lyricsType);
+        result.put("saved", songName + ".json");
         result.put("lines", lyrics.length());
         return result;
     }
 
-    private JSONObject handleDeletePost(String name) throws Exception {
+    private synchronized JSONObject handleRenamePost(String name, JSONObject payload) throws Exception {
+        String oldName = cleanSongName(name);
+        String newName = cleanSongName(payload.optString("new_name", ""));
+        if (oldName.isEmpty() || newName.isEmpty()) throw new IOException("新歌名不能为空");
+        if (oldName.equals(newName)) {
+            JSONObject detail = readLocalSong(oldName);
+            detail.put("title", newName);
+            upsertLocalSong(detail);
+            return new JSONObject().put("ok", true).put("renamed", false).put("song_name", oldName);
+        }
+        JSONArray existingSongs = localSongsListJson();
+        for (int index = 0; index < existingSongs.length(); index++) {
+            JSONObject existing = existingSongs.optJSONObject(index);
+            String existingName = existing == null ? "" : existing.optString("name", "");
+            if (!oldName.equals(existingName) && newName.equalsIgnoreCase(existingName)) {
+                throw new IOException("歌库里已经有同名歌曲");
+            }
+        }
+        if (songJsonFile(newName).exists() || audioFile(newName).exists()
+                || audioMimeSidecar(newName).exists() || workspaceFile(newName).exists()) {
+            throw new IOException("歌库里已经有同名歌曲");
+        }
+
+        JSONObject detail = readLocalSong(oldName);
+        copyLocalFile(audioFile(oldName), audioFile(newName));
+        copyLocalFile(audioMimeSidecar(oldName), audioMimeSidecar(newName));
+        copyLocalFile(workspaceFile(oldName), workspaceFile(newName));
+        detail.put("name", newName);
+        detail.put("title", newName);
+        writeText(songJsonFile(newName), detail.toString());
+
+        JSONObject workspace = readJsonObject(workspaceFile(newName));
+        if (workspace.length() > 0) {
+            workspace.put("song_name", newName);
+            workspace.put("updated_at", nowText());
+            writeJsonObject(workspaceFile(newName), workspace);
+        }
+
+        JSONArray songs = localSongsListJson();
+        JSONArray next = new JSONArray();
+        for (int index = 0; index < songs.length(); index++) {
+            JSONObject summary = songs.optJSONObject(index);
+            if (summary == null) continue;
+            if (oldName.equals(summary.optString("name", ""))) {
+                next.put(songSummary(detail));
+            } else {
+                next.put(summary);
+            }
+        }
+        writeSongsListJson(next);
+        renameJobSong(oldName, newName);
+
+        deleteIfExists(songJsonFile(oldName));
+        deleteIfExists(audioFile(oldName));
+        deleteIfExists(audioMimeSidecar(oldName));
+        deleteIfExists(workspaceFile(oldName));
+        return new JSONObject().put("ok", true).put("renamed", true).put("old_name", oldName).put("song_name", newName);
+    }
+
+    private void copyLocalFile(File source, File target) throws IOException {
+        if (!source.exists()) return;
+        try (InputStream input = new FileInputStream(source)) {
+            writeStream(target, input);
+        }
+    }
+
+    private synchronized void renameJobSong(String oldName, String newName) throws Exception {
+        JSONObject jobs = readJobsJson();
+        boolean changed = false;
+        Iterator<String> keys = jobs.keys();
+        while (keys.hasNext()) {
+            JSONObject job = jobs.optJSONObject(keys.next());
+            if (job == null || !oldName.equals(job.optString("song_name", ""))) continue;
+            job.put("song_name", newName);
+            JSONObject payload = job.optJSONObject("payload");
+            if (payload != null) payload.put("song_name", newName);
+            changed = true;
+        }
+        if (changed) writeJobsJson(jobs);
+    }
+
+    private synchronized JSONObject handleDeletePost(String name) throws Exception {
         String songName = cleanSongName(name);
         if (songName.isEmpty()) throw new IOException("Song name is required");
         deleteIfExists(songJsonFile(songName));
         deleteIfExists(audioFile(songName));
         deleteIfExists(audioMimeSidecar(songName));
+        deleteIfExists(workspaceFile(songName));
 
         JSONArray songs = localSongsListJson();
         JSONArray next = new JSONArray();
@@ -1325,10 +1807,11 @@ public class MainActivity extends Activity {
         return result;
     }
 
-    private void openImportPicker(String kind, String songName, int requestCode, String mimeType) {
-        pendingImportKind = kind;
-        pendingImportSongName = songName;
+    private void openImportPicker(String kind, String songName, String artist, int requestCode, String mimeType) {
         runOnUiThread(() -> {
+            pendingImportKind = kind;
+            pendingImportSongName = songName == null ? "" : songName;
+            pendingImportArtist = artist == null ? "" : artist.trim();
             try {
                 Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
                 intent.addCategory(Intent.CATEGORY_OPENABLE);
@@ -1337,6 +1820,7 @@ public class MainActivity extends Activity {
                 startActivityForResult(intent, requestCode);
                 emitImport(kind, "selecting", "请选择文件");
             } catch (Exception error) {
+                clearPendingImport();
                 emitImport(kind, "failed", "打开文件选择器失败：" + error.getMessage());
             }
         });
@@ -1347,14 +1831,23 @@ public class MainActivity extends Activity {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode != REQUEST_IMPORT_AUDIO && requestCode != REQUEST_IMPORT_LYRICS) return;
         String kind = requestCode == REQUEST_IMPORT_AUDIO ? "audio" : "lyrics";
+        String songName = kind.equals(pendingImportKind) ? pendingImportSongName : "";
+        String artist = kind.equals(pendingImportKind) ? pendingImportArtist : "";
+        clearPendingImport();
         if (resultCode != RESULT_OK || data == null || data.getData() == null) {
             emitImport(kind, "cancelled", "已取消选择");
             return;
         }
-        handlePickedImportFile(kind, data.getData(), pendingImportSongName);
+        handlePickedImportFile(kind, data.getData(), songName, artist);
     }
 
-    private void handlePickedImportFile(String kind, Uri uri, String requestedSongName) {
+    private void clearPendingImport() {
+        pendingImportKind = "";
+        pendingImportSongName = "";
+        pendingImportArtist = "";
+    }
+
+    private void handlePickedImportFile(String kind, Uri uri, String requestedSongName, String requestedArtist) {
         new Thread(() -> {
             try {
                 String displayName = displayNameForUri(uri);
@@ -1364,9 +1857,9 @@ public class MainActivity extends Activity {
                 if (songName.isEmpty()) throw new IOException("无法从文件名识别歌曲名");
 
                 if ("audio".equals(kind)) {
-                    importAudioUri(uri, songName);
+                    importAudioUri(uri, songName, displayName);
                 } else {
-                    importLyricsUri(uri, songName, displayName);
+                    importLyricsUri(uri, songName, displayName, requestedArtist);
                 }
                 emitImport(kind, "done", "已导入：" + songName, songName);
             } catch (Exception error) {
@@ -1375,42 +1868,93 @@ public class MainActivity extends Activity {
         }).start();
     }
 
-    private void importAudioUri(Uri uri, String songName) throws Exception {
+    private synchronized void importAudioUri(Uri uri, String songName, String displayName) throws Exception {
         JSONObject detail = readLocalSong(songName);
-        if (detail.optBoolean("has_audio", false)) throw new IOException("Target song already has audio");
-        try (InputStream input = getContentResolver().openInputStream(uri)) {
-            if (input == null) throw new IOException("无法读取音频文件");
-            writeStream(audioFile(songName), input);
-        }
+        if (detail.optBoolean("has_audio", false)) throw new IOException("这首歌已有音频，不能重复导入");
         String mime = getContentResolver().getType(uri);
-        String audioMime = normalizeAudioMime(mime, "");
-        writeText(audioMimeSidecar(songName), audioMime);
-        detail.put("has_audio", true);
-        detail.put("audio_playable", true);
-        detail.put("audio_error", "");
-        detail.put("audio_size", audioFile(songName).length());
-        detail.put("audio_mime", audioMime);
-        upsertLocalSong(detail);
+        String audioMime = ImportFormats.audioMime(mime, displayName);
+        ImportFiles.importAudio(audioFile(songName), getContentResolver().openInputStream(uri),
+            new File[]{audioMimeSidecar(songName), songJsonFile(songName), songsListFile()}, size -> {
+                writeText(audioMimeSidecar(songName), audioMime);
+                detail.put("has_audio", true);
+                detail.put("audio_playable", true);
+                detail.put("audio_error", "");
+                detail.put("audio_size", size);
+                detail.put("audio_mime", audioMime);
+                upsertLocalSong(detail);
+            });
     }
 
-    private void importLyricsUri(Uri uri, String songName, String displayName) throws Exception {
+    private synchronized void importLyricsUri(Uri uri, String songName, String displayName, String requestedArtist) throws Exception {
         JSONObject detail = readLocalSong(songName);
-        if (detail.optBoolean("has_lyrics", false)) throw new IOException("Target song already has lyrics");
+        if (detail.optBoolean("has_lyrics", false)) throw new IOException("这首歌已有歌词，可从歌曲菜单编辑");
         String raw;
         try (InputStream input = getContentResolver().openInputStream(uri)) {
             if (input == null) throw new IOException("无法读取歌词文件");
-            raw = new String(readAll(input), StandardCharsets.UTF_8).trim();
+            raw = ImportFormats.lyricsText(readAll(input));
         }
-        String lowerName = displayName == null ? "" : displayName.toLowerCase();
+        String lowerName = displayName == null ? "" : displayName.toLowerCase(Locale.ROOT);
         String lyricsType = lowerName.endsWith(".json") ? "json" : "lrc";
-        JSONArray lyrics = "json".equals(lyricsType) ? new JSONArray(raw) : parseLrc(raw);
+        JSONObject importedDocument = null;
+        JSONArray lyrics;
+        if ("json".equals(lyricsType)) {
+            if (raw.startsWith("[")) {
+                lyrics = new JSONArray(raw);
+            } else {
+                importedDocument = new JSONObject(raw);
+                lyrics = importedDocument.optJSONArray("lyrics");
+                if (lyrics == null) throw new IOException("JSON lyrics document must contain a lyrics array");
+            }
+            applyImportedMetadata(detail, importedDocument, requestedArtist);
+        } else {
+            lyrics = parseLrc(raw);
+            applyExplicitMetadata(detail, requestedArtist, "", null);
+        }
         if (!"json".equals(lyricsType) && lyrics.length() == 0) {
             throw new IOException("LRC lyrics must include timestamped lines");
         }
         detail.put("lyrics", lyrics);
         detail.put("has_lyrics", true);
-        detail.put("lyrics_type", lyricsType);
-        upsertLocalSong(detail);
+        detail.put("lyrics_type", "json");
+        ImportFiles.update(new File[]{songJsonFile(songName), songsListFile()}, () -> upsertLocalSong(detail));
+    }
+
+    private void applyImportedMetadata(JSONObject detail, JSONObject imported, String requestedArtist) throws Exception {
+        if (imported != null) {
+            String importedTitle = imported.optString("title", "").trim();
+            if (!importedTitle.isEmpty() && detail.optString("title", "").equals(detail.optString("name", ""))) {
+                detail.put("title", importedTitle);
+            }
+            if (detail.optString("album", "").trim().isEmpty() && imported.has("album")) {
+                detail.put("album", imported.optString("album", ""));
+            }
+            if (imported.optJSONObject("source") != null) detail.put("source", imported.optJSONObject("source"));
+            String importedArtist = imported.optString("artist", "").trim();
+            JSONArray importedArtists = imported.optJSONArray("artists");
+            boolean hasArtist = !detail.optString("artist", "").trim().isEmpty()
+                || (detail.optJSONArray("artists") != null && detail.optJSONArray("artists").length() > 0);
+            if (!hasArtist && importedArtists != null && importedArtists.length() > 0) {
+                detail.put("artists", importedArtists);
+                if (importedArtist.isEmpty()) importedArtist = joinArtistNames(importedArtists);
+                detail.put("artist", importedArtist);
+            } else if (!hasArtist && !importedArtist.isEmpty()) {
+                applyExplicitMetadata(detail, importedArtist, "", null);
+            }
+        }
+        if (requestedArtist != null && !requestedArtist.trim().isEmpty()) {
+            applyExplicitMetadata(detail, requestedArtist, "", null);
+        }
+    }
+
+    private void applyExplicitMetadata(JSONObject detail, String artist, String album, JSONObject source) throws Exception {
+        String cleanArtist = artist == null ? "" : artist.trim();
+        if (!cleanArtist.isEmpty()) {
+            JSONArray artists = new JSONArray().put(cleanArtist);
+            detail.put("artists", artists);
+            detail.put("artist", cleanArtist);
+        }
+        if (album != null && !album.trim().isEmpty()) detail.put("album", album.trim());
+        if (source != null) detail.put("source", source);
     }
 
     private JSONObject errorJson(String message) {
@@ -1449,7 +1993,12 @@ public class MainActivity extends Activity {
         if (!file.exists()) return new JSONArray();
         try (InputStream input = new FileInputStream(file)) {
             String raw = new String(readAll(input), StandardCharsets.UTF_8);
-            return new JSONArray(raw);
+            JSONArray songs = new JSONArray(raw);
+            for (int index = 0; index < songs.length(); index++) {
+                JSONObject song = songs.optJSONObject(index);
+                if (song != null) refreshLocalAudioState(song);
+            }
+            return songs;
         } catch (Exception error) {
             return new JSONArray();
         }
@@ -1677,30 +2226,51 @@ public class MainActivity extends Activity {
         JSONObject detail;
         if (file.exists()) {
             try (InputStream input = new FileInputStream(file)) {
-                detail = new JSONObject(new String(readAll(input), StandardCharsets.UTF_8));
+                String raw = new String(readAll(input), StandardCharsets.UTF_8).trim();
+                if (raw.startsWith("[")) {
+                    detail = new JSONObject();
+                    detail.put("lyrics", new JSONArray(raw));
+                } else {
+                    detail = new JSONObject(raw);
+                }
             }
         } else {
             detail = new JSONObject();
         }
         detail.put("name", name);
+        if (!detail.has("title") || detail.optString("title", "").trim().isEmpty()) detail.put("title", name);
+        if (!detail.has("artists")) {
+            JSONArray artists = new JSONArray();
+            String artist = detail.optString("artist", "").trim();
+            if (!artist.isEmpty()) artists.put(artist);
+            detail.put("artists", artists);
+        }
+        if (!detail.has("artist")) detail.put("artist", joinArtistNames(detail.optJSONArray("artists")));
+        if (!detail.has("album")) detail.put("album", "");
+        if (!detail.has("source")) detail.put("source", new JSONObject());
+        if (!detail.has("schema_version")) detail.put("schema_version", 1);
         if (!detail.has("lyrics")) detail.put("lyrics", new JSONArray());
         if (!detail.has("learned")) detail.put("learned", false);
         if (!detail.has("range")) detail.put("range", "");
         if (!detail.has("saved_key")) detail.put("saved_key", 0);
-        detail.put("has_audio", detail.optBoolean("has_audio", false) || audioFile(name).exists());
-        if (detail.optBoolean("has_audio", false) && !detail.has("audio_playable")) detail.put("audio_playable", true);
+        refreshLocalAudioState(detail);
         if (!detail.has("audio_error")) detail.put("audio_error", "");
         detail.put("has_lyrics", detail.optBoolean("has_lyrics", false) || detail.optJSONArray("lyrics") != null && detail.optJSONArray("lyrics").length() > 0);
         if (!detail.optBoolean("has_lyrics", false)) detail.put("lyrics_type", JSONObject.NULL);
         return detail;
     }
 
-    private void upsertLocalSong(JSONObject detail) throws Exception {
+    private synchronized void upsertLocalSong(JSONObject detail) throws Exception {
         String name = cleanSongName(detail.optString("name", ""));
         if (name.isEmpty()) throw new IOException("Song name is required");
         detail.put("name", name);
-        detail.put("has_audio", detail.optBoolean("has_audio", false) || audioFile(name).exists());
-        if (detail.optBoolean("has_audio", false) && !detail.has("audio_playable")) detail.put("audio_playable", true);
+        if (!detail.has("title") || detail.optString("title", "").trim().isEmpty()) detail.put("title", name);
+        if (!detail.has("artists")) detail.put("artists", new JSONArray());
+        if (!detail.has("artist")) detail.put("artist", joinArtistNames(detail.optJSONArray("artists")));
+        if (!detail.has("album")) detail.put("album", "");
+        if (!detail.has("source")) detail.put("source", new JSONObject());
+        detail.put("schema_version", 1);
+        refreshLocalAudioState(detail);
         if (!detail.has("audio_error")) detail.put("audio_error", "");
         if (!detail.has("lyrics")) detail.put("lyrics", new JSONArray());
         JSONArray lyrics = detail.optJSONArray("lyrics");
@@ -1726,9 +2296,26 @@ public class MainActivity extends Activity {
         writeSongsListJson(next);
     }
 
+    private void refreshLocalAudioState(JSONObject song) throws Exception {
+        boolean hasAudio = ImportFiles.hasAudio(audioFile(song.optString("name", "")));
+        song.put("has_audio", hasAudio);
+        if (!hasAudio) {
+            song.put("audio_playable", false);
+            song.put("audio_size", 0);
+        } else if (!song.has("audio_playable")) {
+            song.put("audio_playable", true);
+        }
+    }
+
     private JSONObject songSummary(JSONObject detail) throws Exception {
         JSONObject summary = new JSONObject();
         summary.put("name", detail.optString("name", ""));
+        summary.put("title", detail.optString("title", detail.optString("name", "")));
+        summary.put("artists", detail.optJSONArray("artists") == null ? new JSONArray() : detail.optJSONArray("artists"));
+        summary.put("artist", detail.optString("artist", ""));
+        summary.put("album", detail.optString("album", ""));
+        summary.put("source", detail.optJSONObject("source") == null ? new JSONObject() : detail.optJSONObject("source"));
+        summary.put("schema_version", detail.optInt("schema_version", 1));
         summary.put("has_audio", detail.optBoolean("has_audio", false));
         summary.put("audio_playable", detail.optBoolean("audio_playable", true));
         summary.put("audio_error", detail.optString("audio_error", ""));
@@ -1739,6 +2326,13 @@ public class MainActivity extends Activity {
         summary.put("learned", detail.optBoolean("learned", false));
         summary.put("range", detail.optString("range", ""));
         summary.put("saved_key", detail.optInt("saved_key", 0));
+        summary.put("document_version", detail.optString("document_version", ""));
+        summary.put("audio_version", detail.optString("audio_version", ""));
+        summary.put("audio_synced_version", detail.optString("audio_synced_version", ""));
+        summary.put("audio_synced_key", detail.optInt("audio_synced_key", 0));
+        summary.put("remote_has_audio", detail.optBoolean("remote_has_audio", false));
+        summary.put("remote_audio_playable", detail.optBoolean("remote_audio_playable", false));
+        summary.put("remote_audio_error", detail.optString("remote_audio_error", ""));
         return summary;
     }
 
@@ -1934,11 +2528,14 @@ public class MainActivity extends Activity {
     }
 
     private String cleanSongName(String value) {
-        String text = value == null ? "" : value.trim();
-        text = text.replace('\r', ' ').replace('\n', ' ').replace('\t', ' ');
-        text = text.replace('/', '／').replace('\\', '＼');
-        while (text.contains("  ")) text = text.replace("  ", " ");
-        return text.trim();
+        String text = Normalizer.normalize(value == null ? "" : value, Normalizer.Form.NFKC).trim();
+        text = text.replaceAll("[\\\\/*?:\"<>|\\x00-\\x1f\\x7f]", "_");
+        text = text.replaceAll("\\s+", " ").replaceAll("^[ .]+|[ .]+$", "");
+        if (text.length() > 180) text = text.substring(0, 180);
+        for (int index = 0; index < text.length(); index++) {
+            if (Character.isLetterOrDigit(text.charAt(index))) return text;
+        }
+        return "";
     }
 
     private void deleteIfExists(File file) throws IOException {
@@ -1980,27 +2577,52 @@ public class MainActivity extends Activity {
         return jsonResponse(415, errorJson(detail.optString("audio_error", "音频格式不支持")).toString());
     }
 
-    private void syncSong(String baseUrl, String name) throws Exception {
+    private JSONObject findLocalSongSummary(JSONArray songs, String name) {
+        for (int index = 0; index < songs.length(); index++) {
+            JSONObject song = songs.optJSONObject(index);
+            if (song != null && name.equals(song.optString("name", ""))) return song;
+        }
+        return null;
+    }
+
+    private boolean sameVersion(JSONObject local, JSONObject remote, String field) {
+        String localValue = local == null ? "" : local.optString(field, "");
+        String remoteValue = remote == null ? "" : remote.optString(field, "");
+        return !remoteValue.isEmpty() && remoteValue.equals(localValue);
+    }
+
+    private void copySongMetadata(JSONObject target, JSONObject source) throws Exception {
+        for (String key : new String[]{"title", "artists", "artist", "album", "source", "schema_version", "document_version", "audio_version", "saved_key", "range", "learned"}) {
+            if (source.has(key)) target.put(key, source.opt(key));
+        }
+    }
+
+    private void syncSong(String baseUrl, JSONObject summary, JSONObject localSummary) throws Exception {
+        String name = summary.optString("name", "");
+        if (name.isEmpty()) throw new IOException("远端歌曲缺少名称");
         String encodedName = URLEncoder.encode(name, "UTF-8").replace("+", "%20");
-        byte[] songBytes = httpGetBytes(baseUrl + "/api/songs/" + encodedName);
-        JSONObject song = new JSONObject(new String(songBytes, StandardCharsets.UTF_8));
-        if (!song.optBoolean("has_audio", false)) {
-            deleteIfExists(audioFile(name));
-            deleteIfExists(audioMimeSidecar(name));
-            upsertLocalSong(song);
-            return;
+        File localFile = songJsonFile(name);
+        JSONObject song;
+        boolean needsDocument = !localFile.exists() || !sameVersion(localSummary, summary, "document_version");
+        if (needsDocument) {
+            byte[] songBytes = httpGetBytes(baseUrl + "/api/songs/" + encodedName);
+            song = new JSONObject(new String(songBytes, StandardCharsets.UTF_8));
+        } else {
+            song = readLocalSong(name);
         }
-        if (!song.optBoolean("audio_playable", true)) {
-            deleteIfExists(audioFile(name));
-            deleteIfExists(audioMimeSidecar(name));
-            upsertLocalSong(song);
-            return;
-        }
-        int key = song.optInt("saved_key", 0);
-        HttpResult audio = httpGet(baseUrl + "/api/songs/" + encodedName + "/audio?key=" + key);
-        writeFile(audioFile(name), audio.bytes);
-        markLocalAudioPlayable(song, audio);
-        writeText(audioMimeSidecar(name), song.optString("audio_mime", "audio/mpeg"));
+        copySongMetadata(song, summary);
+
+        boolean remoteHasAudio = summary.optBoolean("has_audio", false);
+        // Audio is deliberately deferred.  The manifest/detail pass stays
+        // small; the first playback request downloads this song only.
+        boolean localHasAudio = audioFile(name).exists();
+        song.put("has_audio", localHasAudio);
+        song.put("audio_playable", localHasAudio ? song.optBoolean("audio_playable", true) : false);
+        song.put("audio_error", localHasAudio ? song.optString("audio_error", "") : summary.optString("audio_error", ""));
+        song.put("audio_synced_version", localHasAudio && localSummary != null ? localSummary.optString("audio_synced_version", "") : "");
+        song.put("remote_has_audio", remoteHasAudio);
+        song.put("remote_audio_playable", summary.optBoolean("audio_playable", true));
+        song.put("remote_audio_error", summary.optString("audio_error", ""));
         upsertLocalSong(song);
     }
 
@@ -2012,6 +2634,20 @@ public class MainActivity extends Activity {
             detail.put("progress", progress);
             detail.put("message", message);
             if ("cloud".equals(channel) && "done".equals(status)) detail.put("serverUrl", message);
+            String script = "window.dispatchEvent(new CustomEvent('utapractice-android', { detail: " + detail + " }));";
+            runOnUiThread(() -> webView.evaluateJavascript(script, null));
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void emitAudio(String status, String songName, String message) {
+        try {
+            JSONObject detail = new JSONObject();
+            detail.put("channel", "audio");
+            detail.put("status", status);
+            detail.put("progress", "done".equals(status) ? 100 : 0);
+            detail.put("song_name", songName == null ? "" : songName);
+            detail.put("message", message);
             String script = "window.dispatchEvent(new CustomEvent('utapractice-android', { detail: " + detail + " }));";
             runOnUiThread(() -> webView.evaluateJavascript(script, null));
         } catch (Exception ignored) {
@@ -2044,6 +2680,64 @@ public class MainActivity extends Activity {
     private String cleanUrl(String value) {
         String text = value == null ? "" : value.trim();
         while (text.endsWith("/")) text = text.substring(0, text.length() - 1);
+        return text;
+    }
+
+    private String neteaseBridgeUrl() {
+        String configured = cleanUrl(prefs.getString(KEY_NETEASE_BRIDGE_URL, ""));
+        if (!configured.isEmpty()) return configured;
+        // 默认从同步后端地址推导：同一主机的 8503 端口
+        String server = serverUrl();
+        if (server.isEmpty()) return "";
+        try {
+            Uri uri = Uri.parse(server);
+            String scheme = uri.getScheme() == null || uri.getScheme().isEmpty() ? "http" : uri.getScheme();
+            String host = uri.getHost();
+            if (host == null || host.isEmpty()) return "";
+            return scheme + "://" + host + ":8503";
+        } catch (Exception error) {
+            return "";
+        }
+    }
+
+    private String queryStringOf(String value) {
+        String text = value == null ? "" : value.trim();
+        int queryIndex = text.indexOf('?');
+        return queryIndex >= 0 ? text.substring(queryIndex) : "";
+    }
+
+    private String neteaseBridgeFetch(String method, String pathAndQuery, String body) throws IOException {
+        String base = neteaseBridgeUrl();
+        if (base.isEmpty()) {
+            throw new IOException("请先在连接设置里填写网易云桥接地址（或填写同步后端地址）");
+        }
+        String urlText = base + pathAndQuery;
+        HttpURLConnection connection = (HttpURLConnection) new URL(urlText).openConnection();
+        connection.setConnectTimeout(10000);
+        connection.setReadTimeout(130000);
+        connection.setRequestProperty("User-Agent", "utapractice-android");
+        connection.setRequestMethod(method);
+        if (!"GET".equals(method)) {
+            byte[] bytes = (body == null ? "" : body).getBytes(StandardCharsets.UTF_8);
+            connection.setDoOutput(true);
+            connection.setRequestProperty("Content-Type", "application/json");
+            try (OutputStream output = connection.getOutputStream()) {
+                output.write(bytes);
+            }
+        }
+        int status = connection.getResponseCode();
+        InputStream stream = status >= 200 && status < 300 ? connection.getInputStream() : connection.getErrorStream();
+        String text;
+        try (InputStream input = stream == null ? new ByteArrayInputStream(new byte[0]) : stream) {
+            text = new String(readAll(input), StandardCharsets.UTF_8).trim();
+        } finally {
+            connection.disconnect();
+        }
+        if (status < 200 || status >= 300) {
+            // 桥接错误体通常是 {"error": "..."}，原样返回让 JS 侧抛出；否则包装成错误 JSON
+            if (text.startsWith("{")) return text;
+            return errorJson(text.isEmpty() ? "HTTP " + status : text).toString();
+        }
         return text;
     }
 
@@ -2254,6 +2948,7 @@ public class MainActivity extends Activity {
 
     private String mimeForPath(String path) {
         if (path == null) return "application/octet-stream";
+        if (path.endsWith(".svg")) return "image/svg+xml";
         if (path.endsWith(".html")) return "text/html";
         if (path.endsWith(".css")) return "text/css";
         if (path.endsWith(".js")) return "text/javascript";
@@ -2310,21 +3005,56 @@ public class MainActivity extends Activity {
         return Base64.encodeToString(value.getBytes(StandardCharsets.UTF_8), Base64.URL_SAFE | Base64.NO_WRAP);
     }
 
-    private void writeFile(File file, byte[] bytes) throws IOException {
+    private synchronized void writeFile(File file, byte[] bytes) throws IOException {
         File parent = file.getParentFile();
         if (parent != null && !parent.exists()) parent.mkdirs();
-        try (FileOutputStream output = new FileOutputStream(file)) {
-            output.write(bytes);
+        File temporary = temporarySibling(file);
+        try {
+            try (FileOutputStream output = new FileOutputStream(temporary)) {
+                output.write(bytes);
+                output.flush();
+                output.getFD().sync();
+            }
+            replaceFile(temporary, file);
+        } finally {
+            if (temporary.exists()) temporary.delete();
         }
     }
 
-    private void writeStream(File file, InputStream input) throws IOException {
+    private synchronized void writeStream(File file, InputStream input) throws IOException {
         File parent = file.getParentFile();
         if (parent != null && !parent.exists()) parent.mkdirs();
-        try (FileOutputStream output = new FileOutputStream(file)) {
-            byte[] buffer = new byte[8192];
-            int count;
-            while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+        File temporary = temporarySibling(file);
+        try {
+            try (FileOutputStream output = new FileOutputStream(temporary)) {
+                byte[] buffer = new byte[8192];
+                int count;
+                while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+                output.flush();
+                output.getFD().sync();
+            }
+            replaceFile(temporary, file);
+        } finally {
+            if (temporary.exists()) temporary.delete();
+        }
+    }
+
+    private File temporarySibling(File file) {
+        return new File(file.getParentFile(), "." + file.getName() + "." + UUID.randomUUID() + ".tmp");
+    }
+
+    private void replaceFile(File temporary, File target) throws IOException {
+        File backup = new File(target.getParentFile(), "." + target.getName() + "." + UUID.randomUUID() + ".bak");
+        boolean hadTarget = target.exists();
+        try {
+            if (hadTarget && !target.renameTo(backup)) throw new IOException("无法暂存旧文件：" + target.getName());
+            if (!temporary.renameTo(target)) {
+                if (hadTarget) backup.renameTo(target);
+                throw new IOException("无法写入本地文件：" + target.getName());
+            }
+            if (hadTarget && backup.exists() && !backup.delete()) backup.deleteOnExit();
+        } finally {
+            if (temporary.exists()) temporary.delete();
         }
     }
 
@@ -2334,8 +3064,11 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (webView != null && webView.canGoBack()) {
-            webView.goBack();
+        if (webView != null) {
+            webView.evaluateJavascript("Boolean(window.UtaShell && window.UtaShell.handleBack())", handled -> {
+                if ("true".equals(handled)) return;
+                finish();
+            });
             return;
         }
         super.onBackPressed();
